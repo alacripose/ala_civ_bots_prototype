@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -114,6 +115,13 @@ def training_agent(row: dict[str, Any]) -> str:
     return "training"
 
 
+def redact(uri: str) -> str:
+    """A URI without its userinfo. The store is reached with a sealed credential, so no report, log or
+    refusal may carry it: the parity report used to print the full URI, credential included."""
+    match = re.match(r"^(mongodb(?:\+srv)?://)[^@/]*@(.*)$", uri)
+    return f"{match.group(1)}<credential>@{match.group(2)}" if match else uri
+
+
 def connect(explicit: str | None) -> tuple[Any, Any, str, list[str]]:
     """The store the mod would open: explicit URI alone, otherwise the candidates in order."""
     try:
@@ -140,13 +148,13 @@ def connect(explicit: str | None) -> tuple[Any, Any, str, list[str]]:
             if client is not None:
                 client.close()
             if denied.code in (13, 18) or "requires authentication" in str(denied):
-                failures.append(f"{uri}: unauthorized")
+                failures.append(f"{redact(uri)}: unauthorized")
             else:
-                failures.append(f"{uri}: {denied}")
+                failures.append(f"{redact(uri)}: {denied}")
         except (ConfigurationError, PyMongoError) as failure:
             if client is not None:
                 client.close()
-            failures.append(f"{uri}: {type(failure).__name__}: {failure}")
+            failures.append(f"{redact(uri)}: {type(failure).__name__}: {failure}")
     raise Refused("store-unavailable", "no readable store (" + "; ".join(failures) + ")")
 
 
@@ -349,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
                              "uri": None, "database": DATABASE}
     try:
         client, database, uri, failures = connect(args.uri)
-        report["uri"] = uri
+        report["uri"] = redact(uri)
         if failures:
             report["skipped"] = failures
         try:

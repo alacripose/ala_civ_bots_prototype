@@ -1,5 +1,8 @@
 plugins {
-	id 'fabric-loom' version '1.6-SNAPSHOT'
+	// Loom 1.14 is the first release that runs on Gradle 9.2+ (``Loom now requires Gradle 9.2''), which is
+	// required because Java 27 is the only JDK the owner authorizes and Gradle 8.8 cannot parse it. The
+	// legacy ``fabric-loom'' id is kept deliberately: newer Loom still accepts it for obfuscated versions.
+	id 'fabric-loom' version '1.19.7'
 	id 'maven-publish'
 }
 
@@ -84,6 +87,13 @@ def shploingusRoot = file('C:/Users/ala/Documents/shploingus-clean')
 def shploingusPdfText = file('tools/proofs/pdf_text')
 def shploingusLexicon = file('tools/shploingus_lexicon.tsv')
 def shploingusReport = file('tools/shploingus_lexicon.report.json')
+// The game tree's Markdown is a separate, explicit corpus: the manifest names every file, so a
+// large references tree is read without walking its vendored dependencies. Like the Rust/PDF
+// corpus this task is manual; its compiled lexicon is committed and merged into every build.
+def shploingusGameRoot = file('C:/Users/ala/Documents/shploingus-game')
+def shploingusMdManifest = file('tools/shploingus_md_files.txt')
+def shploingusMdLexicon = file('tools/shploingus_md_lexicon.tsv')
+def shploingusMdReport = file('tools/shploingus_md_lexicon.report.json')
 tasks.register('compilePingWheelExpectations', Exec) {
 	group = 'build'
 	description = 'Compiles the ping-wheel document into its language and non-conclusive wishes.'
@@ -122,6 +132,21 @@ tasks.register('compileShploingusLexicon', Exec) {
 			'--report', shploingusReport.absolutePath
 }
 
+tasks.register('compileShploingusMarkdownLexicon', Exec) {
+	group = 'build'
+	description = 'Recompiles the Markdown lexicon of the external shploingus-game tree.'
+	onlyIf { shploingusGameRoot.isDirectory() && shploingusMdManifest.isFile() }
+	inputs.file(shploingusMdManifest)
+	inputs.file(file('tools/prose_ingest_mods.py'))
+	outputs.file(shploingusMdLexicon)
+	outputs.file(shploingusMdReport)
+	commandLine 'python', 'tools/prose_ingest_mods.py',
+			'--root', shploingusGameRoot.absolutePath,
+			'--manifest', shploingusMdManifest.absolutePath,
+			'--out', shploingusMdLexicon.absolutePath,
+			'--report', shploingusMdReport.absolutePath
+}
+
 // This project's own docs are prose the agents should have too. Unlike the external corpus, the
 // docs tree is small and local, so it recompiles on every build and cannot drift.
 tasks.register('compileProjectLexicon', Exec) {
@@ -147,6 +172,7 @@ tasks.register('compileProseBaseline', Exec) {
 	inputs.file(pingWheelLexicon)
 	inputs.file(file('tools/project_lexicon.tsv'))
 	inputs.file(shploingusLexicon)
+	inputs.file(shploingusMdLexicon)
 	outputs.file(proseBaseline)
 	outputs.file(proseClaims)
 	onlyIf { corpus.isDirectory() }
@@ -155,6 +181,7 @@ tasks.register('compileProseBaseline', Exec) {
 			'--extra', file('tools/mod_lexicon.tsv').absolutePath,
 			'--extra', file('tools/project_lexicon.tsv').absolutePath,
 			'--extra', shploingusLexicon.absolutePath,
+			'--extra', shploingusMdLexicon.absolutePath,
 			'--extra', pingWheelLexicon.absolutePath
 	// A corpus that cannot be compiled leaves the committed baseline in place rather than failing
 	// an unrelated build; the task's own exit codes say why.
