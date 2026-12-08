@@ -122,6 +122,30 @@ def redact(uri: str) -> str:
     return f"{match.group(1)}<credential>@{match.group(2)}" if match else uri
 
 
+def describe_store(uri: str) -> str:
+    """What this credential can see, so an unauthorized database is never reported as "no store".
+
+    The store is the Debian game store (`secure_shell`); it answers, and a credential scoped to one database
+    must not let a caller conclude the machine is down. This is a courtesy probe: if it cannot run, say so
+    and let the refusal below carry the real failure.
+    """
+    try:
+        from pymongo import MongoClient
+
+        probe = MongoClient(uri, serverSelectionTimeoutMS=1500, connectTimeoutMS=1500)
+        try:
+            names = sorted(name for name in probe.list_database_names()
+                           if name not in ("admin", "local", "config"))
+            detail = "visible databases: " + (", ".join(names) or "none")
+            if DATABASE not in names:
+                detail += f"; {DATABASE} is not among them"
+            return detail
+        finally:
+            probe.close()
+    except Exception:  # the probe is a courtesy, never the verdict
+        return "the credential cannot list databases"
+
+
 def connect(explicit: str | None) -> tuple[Any, Any, str, list[str]]:
     """The store the mod would open: explicit URI alone, otherwise the candidates in order."""
     try:
@@ -148,14 +172,18 @@ def connect(explicit: str | None) -> tuple[Any, Any, str, list[str]]:
             if client is not None:
                 client.close()
             if denied.code in (13, 18) or "requires authentication" in str(denied):
-                failures.append(f"{redact(uri)}: unauthorized")
+                failures.append(f"{redact(uri)}: unauthorized -- {describe_store(uri)}")
             else:
                 failures.append(f"{redact(uri)}: {denied}")
         except (ConfigurationError, PyMongoError) as failure:
             if client is not None:
                 client.close()
             failures.append(f"{redact(uri)}: {type(failure).__name__}: {failure}")
-    raise Refused("store-unavailable", "no readable store (" + "; ".join(failures) + ")")
+    # A credential that may not read this database is not the same as a store that is down, and the store
+    # on the Debian machine is a family fixture: naming it unavailable when it answered is a false claim.
+    code = ("store-database-absent" if failures and all("unauthorized" in failure for failure in failures)
+            else "store-unavailable")
+    raise Refused(code, "no readable store (" + "; ".join(failures) + ")")
 
 
 def local_events(rows: list[tuple[int, dict[str, Any]]], path: str,
