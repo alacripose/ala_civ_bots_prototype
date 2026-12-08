@@ -177,7 +177,10 @@ is a byte-for-byte copy of `secure-shell`'s toast package ([`packages/toast/toas
 | control | `ControlRelay` | declared action set, ticket + named presenter, ledger row before the packet; the client refuses a packet with no ticket/presenter |
 
 The projection is a file (`run/stream/projection/events.jsonl`, `training.jsonl`,
-`verifications.jsonl`), not a database: the mod opens no store of its own. It used to project into
+`verifications.jsonl`), and it is a **cache**, never the store of record: the store of record is
+`secure_shell` on the Debian host, reached only through `game-admit` with an Axis receipt. The
+cache exists so a feed can be served without a store round trip, and it is rebuilt from the append
+logs, never written back into them. The mod opens no database of its own. It used to project into
 MongoDB database `ensouled_streams`, which was a private store beside the family's and did not exist
 on the machine the mod runs on, so the stream refused to mount and served nothing. The discipline is
 unchanged and is the reason the projection exists: **a write is not a record until it has been read
