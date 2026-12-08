@@ -5,6 +5,119 @@ Plan: `minecraft_ensouled_system1_cua_architecture_v4.md` (§44/§45), `minecraf
 (explicit project instruction; Addendum B's provisional 1.21.1/NeoForge target is not used).
 This file states what is actually built, what is deliberately absent, and how each claim was checked.
 
+## 2026-11-02 — Node AXIS proof: exact packages, client-trained verbs, chat and wish
+
+This pass proves the v4 closed loop through the **Node mineflayer body**, not the Fabric client mod.
+The server kept the mind, AXIS selection, wish desk and world truth; the Node process only read the
+exact standing package named by each motor frame, performed ordinary player input, and appended its
+observation. The proof is local file-motor evidence; it is not v4 §44.5's Fabric-parity claim.
+
+**Defect found and fixed by the proof.** `FileMotor` cleared its `DecisionRef` after writing the
+first frame of an intention. A multi-frame routine such as `harvest_tree` therefore sent its first
+`MoveTo` with a package and its later `LookAt`/`MineBlock` with none; the Node body correctly refused
+them as `decision_missing`, and the harvest failed. `FileMotor` now keeps the decision bound for the
+whole intention. The next live `MineBlock` carried the same exact package and removed the target
+logs. `InnerLife` also stopped hand-building a plural (`spruce plankss`); it now uses the corpus
+realizer's `many`, and the Node speech gate refuses an unattested word before chat.
+
+### What is demonstrated (live run plus fixture drift)
+
+The compile-time proof now reads the live stores under `run/world/ensouled` and
+`run/stream/ledger.jsonl` through the same readers the body uses. `tools/proofs/ingest` is retained
+only as a drift reference; it cannot make the live cell green, and missing live stores produce
+`LIVE_UNAVAILABLE`.
+
+| Claim | Evidence |
+|---|---|
+| The Node body executes only an exact AXIS package | `probe-axis`: 765 Ash packages, 765 stood, 0 not-admitted, 0 violations; four planted damages refused by `BareTokenRefused`, `AxisInterchangeRefused`, `UncheckedReading`, `DigestMismatch` |
+| A frame with no/mismatched/unread decision is refused | `probe-training` plants produce `decision_missing`, `decision_mismatch`, `decision_unread`; the live harvest initially exposed the real `decision_missing` bug above |
+| Client results become the training set, not an invented mapping | live: `training=2119; client=1533; chat=37; speech=36; wish=3; clients=Ash=2043; sources=client=2043,chat=37,speech=36,wish=3`; the traced row is `training.jsonl:703`, command `motor:2c24c459-3606-4ebe-b4af-752ffddab490`, decision `decision:Ash:2ce12455e3a7ca5c` |
+| The dynamic verb library is mapped from client practice | `verbs=1337`; client-taught `wander:wander=1470` and `harvest_tree:harvest=63`; the traced package has `verb_basis=client:57`, `stands=True`, and the Node result is `SUCCESS` |
+| A real package-bound harvest reaches the body | `decision:Ash:2ce12455e3a7ca5c`; `MineBlock` at -28,72,2 / -28,73,2 / -28,74,2 each returned `SUCCESS block_removed`; the server ingested those results as accepted client rows |
+| Chat is ordinary player chat and is package-driven | probe player received `<Ash> I will wander.`; the server transcript shows `speech -> body Ash (player)` and the client's `bot.chat` result is `SPOKEN` |
+| The wish system names the AXIS verb and bounds its work | `ticket:2cc7a510-8995-432a-acde-41483742222e` was opened by the real `/ensouled wish Ash bring me 41 oak logs` command with `wish=wish:ee071387:1`, `cells=1/41`, `verb=harvest`, `verb_basis=client:63`; its own frame `frame:1415720:1` and training row carry the same wish id. Its one spent decision `decision:Ash:b2b9b58090705e9f` is the replanned `wander` method (`client:1470`, `authorised=False`), not the harvest action; it remains `OPEN` with the window ABSENT, so completion is a stated gap, not a claim |
+| Ticket package rules hold | `probe-ticket`: 27 live tickets, 24 stood; the planted declaration-with-no-witness is refused `CompletionByDeclaration`, observed HELD stands, overspent budget is refused `CellBudgetRefused` |
+
+The current compile-time ingest cell is **PASS**: `chat frame:1338928:3 "I will wander." -> wander`
+(`basis=lexicon:361`, `library_count=52`) and live `wish ticket:2cc7a510-8995-432a-acde-41483742222e`
+is `OPEN` with `wish=wish:ee071387:1` and resolves to `harvest_tree:harvest` (`basis=client:63`, the
+live client-taught count). Its frame `frame:1415720:1` ("bring me 41 oak logs", frame verb `bring`)
+and training row are keyed by that same wish id, not by recency. Its one decision is the replanned
+method `wander`; the card reports `authorised=False` and completion `OPEN` with the window ABSENT
+and no delivery observed, rather than borrowing the frame of another wish or claiming completion.
+All nine path checks pass, including `TrainingLedger.clientResult`, `TrainingLedger.frame`,
+`FrameParser`/`ProseLogic`, `DecisionPackage`/`TrainingLedger`, `WorkLedger`/`TrainingLedger.spokenVerb`
++ `basis` (with the corpus fallback), and `FrameLedger.recordWish`/`wish_id`. The wish cell is `PASS`
+only because the live ticket records the trained basis `client:63` and its verb resolves in
+`VerbLibrary`; a legacy `lexicon:` ticket is rejected by the live proof. The committed fixture still
+uses its pre-identity rows as a drift reference and never renders green for the live cell.
+
+The live chat line after the plural fix is not `plankss`: `probe-axis`'s speech gate still reports
+`invented -> [plankss] repaired -> [] HELD`, and the Node body refuses an unattested word rather than
+relaying it. The old implementation-status transcript that contains `plankss` is a historical
+pre-fix line, not current output.
+
+### v9 and its ancestors: what supplies what
+
+- **v9 supplies the governance and simulation boundary**, and this proof uses it: one owner per
+  fact and events that announce rather than become truth (§7.1–§7.2, §7.6A); snapshot vs history
+  (§19.2); named claim states, witnesses and no completion by declaration (§19.5); named evidence
+  states (§19.6); expected revision/idempotency and bounded pull/fidelity (§A6.4, §A5.5). The
+  package/ticket split, the `held | absent | refused` vocabulary and the pull-style Node reader are
+  grounded there.
+- **v9 does not supply the corpus, verb library, speech or sentence parsing.** It has no such
+  content; the dynamic verb work comes from v3/v4 and the project's prose sources
+  (`agent_god_files/prose_logic`, `GRILLING-C11.md` Q292/Q495/Q496), as recorded in
+  [`V9_FINDINGS.md`](V9_FINDINGS.md) §4 and
+  [`VERB_CLASSIFIER_V1_IMPLEMENTATION_PLAN.md`](VERB_CLASSIFIER_V1_IMPLEMENTATION_PLAN.md) §1. The
+  proof does not use v9's authority for the verb library.
+- **v4 supplies the closed loop and ticket hierarchy** used here: one decision owner, the body as a
+  motor, and TICKET as the smallest auditable execution unit (v4 §2.1–§2.2, §12.2).
+
+### Still not claimed
+
+- `make`/`Craft` is still executed server-side in `FileMotor`; the Node client has no crafting
+  screen bridge.
+- Only Ash is an external Node resident. The attempted second resident (`Bram`) was classified as a
+  person, not a resident, so no second Node client is claimed.
+- The wish above expired; no successful final 33-log completion is claimed. The client's harvest
+  frames themselves are complete and package-bound.
+- Fabric client-mod parity, GPU/audio observation, and the full universal client ingest are outside
+  this pass.
+
+## 2026-11-02 — compile-time gameplay-degree report and external AXIS cell
+
+The build now prints the design lineage's Phase 0–8 ladder before `compileJava`, and writes the
+same report to `build/reports/gameplay-degrees.txt`. `tools/gameplay_degrees.py` reads the base,
+v2, v4, v5 and v9 documents, verifies that later versions retain the earlier phase headings, and
+counts only **source witnesses** (an existing file plus a marker). It does not count a class as a
+live bot run, and it does not count a precursor skill as a defense/city degree.
+
+The current reading is **0/8 gameplay phases complete; 2/8 with any source witness**. Phase 0 has
+one held boundary item and two partial items; Phase 1 has one homebase record; Phase 3 has item
+gathering/crafting and one-block placement, both partial. The
+fixed track, towers, waves, maze/map graph, production buildings, power/transport, ecology,
+expeditions, automation and endless scale remain absent. Precursor gameplay (survival, resource,
+social, settlement, Node client) is listed separately and is never phase credit. The full table and
+the exact evidence boundary are in [`GAMEPLAY_DEGREES.md`](GAMEPLAY_DEGREES.md).
+
+The report also runs Openlock's read-only `axis_witness.py verify --json` against its own worktree
+and store. The current result is **`PASS`** for run `f9d5073779874de9` at commit `cb73b7b`: 14
+verified cells, 0 refusals, 0 mismatches. This is a recorded AXIS run, not a source lookup.
+`parity_check.py` is still optional because it needs an installed shell and writes its own run;
+without `-PopenlockInstall=PATH` the report prints `NOT_RUN` and names that missing input. The
+Openlock AXIS cell does not validate the Minecraft `dev.ensouled.axis` port or any resident's
+actions.
+
+The same report prints the ingest → training → dynamic-verb cell before `compileJava`. It reads the
+live stores through the real readers, compares them with `tools/proofs/ingest`, and fails the build
+on `EMPTY`, `FAIL`, or `LIVE_UNAVAILABLE`; a fixture-only replay is never a green live cell. The
+current drift is `DRIFT`: `training 1678->2119`, `client 1097->1533`, `frames 445->450`, and
+`packages_found 1->1532`; the traced client decision/command, chat frame, and new wish ticket
+`ticket:2cc7a510-8995-432a-acde-41483742222e` still exist. The wish ticket records `client:63`,
+not a legacy `lexicon:` basis, and its frame/training row carry `wish:ee071387:1`; its completion
+window remains `OPEN` with no delivery observed, which is the remaining gap.
+
 ## 2026-11-02 — learned verbs are a replay of the practice log
 
 `MindLedger` now carries one record of practice: `(tick, skill, verb, ok, evidence)` rows. `SkillStats`
@@ -41,8 +154,9 @@ not evidence for v4 §44.5's Fabric client-mod parity. See `CHECKPOINT.md` for t
 - **Client observation:** `Ash.client.jsonl` contains per-frame logical render snapshots (position,
   nearby blocks/entities, held item) and audio events heard by the client. It is explicitly
   `mode=logical-headless`; no GPU frame or audio-device proof is claimed.
-- **Open:** the harvest wish `commit:1adaae6d…` reached stage 2 but no Node `MineBlock` or
-  `CollectDrops` was observed, so the full wish→inventory→`work-satisfied` loop remains unproven.
+- **Superseded 2026-11-02:** the Node body now executes package-bound `MineBlock` and `CollectDrops`;
+  see the exact-package proof above. This section's old `plankss` transcript is historical and was
+  fixed by `InnerLife`'s corpus realizer.
 
 ## 2026-10-31 22:35 — the streamer: toast as the first window, per-agent streams, control tickets
 
@@ -57,15 +171,24 @@ is a byte-for-byte copy of `secure-shell`'s toast package ([`packages/toast/toas
 | `surface.mount/2` | `MountReceipt` | the eleven upstream fields and `receipt-id` formula; `mounted` / `already-mounted` / refused |
 | `secure-shell.served/1` | `ServedPayload` | `tier-not-derived`, `tier-incomplete`, `served-no-surface`, `served-no-windows`, `wish-*`, `notice-shape` |
 | `secure-shell.ledger/1` | `StreamLedger` | SHA-256 chain, contiguous seq, fsync before head; an unverifiable line makes the ledger read-only |
-| per-civilian streams | `MongoStreams` | one stream per agent, write → read back → compare → `verified`; an unreachable store refuses to serve (`stream-store-unavailable`) |
+| per-civilian streams | `StreamProjection` | one stream per agent under `run/stream/projection`, write → read back → compare → `verified`; a projection that cannot be read refuses to serve (`stream-store-unavailable`) |
 | transport | `SurfaceStream` | loopback + bearer token (401 otherwise); a feed without an `agent` is refused (`served-no-agent`); unverified rows are never broadcast |
 | display | `StreamClient` | the game's own `ToastManager`; a row whose actor is not this client's agent is not drawn |
 | control | `ControlRelay` | declared action set, ticket + named presenter, ledger row before the packet; the client refuses a packet with no ticket/presenter |
 
-The store is `ensouled_streams` on `mongodb://127.0.0.1:27018` (`scripts/mongo.sh`), following the
-project family's own discipline in `openlock/tools/axis_witness.py`: candidate URIs, a ping before
-use, and **a write is not a record until it has been read back and compared**. A row that reads back
-different is stamped unverified, kept in `verifications` with its mismatch, and never served.
+The projection is a file (`run/stream/projection/events.jsonl`, `training.jsonl`,
+`verifications.jsonl`), not a database: the mod opens no store of its own. It used to project into
+MongoDB database `ensouled_streams`, which was a private store beside the family's and did not exist
+on the machine the mod runs on, so the stream refused to mount and served nothing. The discipline is
+unchanged and is the reason the projection exists: **a write is not a record until it has been read
+back from disk and compared**. A row that reads back different is stamped unverified, kept in
+`verifications` with its mismatch, and never served. `tools/reconcile_projection.py` re-projects the
+logs through the same rule, and `tools/mongo_parity.py` refuses a projection that lags or invents.
+
+The family store is `secure_shell` on the Debian host, and a document reaches it only by admission
+(`game-admit` with an Axis receipt). That is a separate gate: `impl/game/admission.py:problems`
+requires `laya` and `von`/`classifier` decisions on a `civilian.game-episode/1` document, and the
+mod runs neither instrument, so no episode is admitted and none is claimed here.
 
 **Verified live** (server + two headless clients on 25565; not a fixture): mount `surface=secure-shell-toast
 sequence=1 state=mounted windows=1 digest=sha256:05348dd2…`; `/api/served?agent=Bram` carries

@@ -51,11 +51,11 @@ dependencies {
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-	// The per-agent stream store. MongoDB is not optional here: the served feed is filtered by the
-	// agent whose stream it is, so one citizen's refusal can never appear in another's toast stack.
-	implementation 'org.mongodb:mongodb-driver-sync:5.2.1'
-	include 'org.mongodb:mongodb-driver-sync:5.2.1'
-	include 'org.mongodb:mongodb-driver-core:5.2.1'
+	// The per-agent projection. It is a file under run/stream/projection, not a database: the mod
+	// opens no store of its own, and the family store (secure_shell) is reached only by admission.
+	// The served feed is still filtered by the agent whose stream it is, so one citizen's refusal
+	// can never appear in another's toast stack. Only BSON remains, for the Document rows.
+	implementation 'org.mongodb:bson:5.2.1'
 	include 'org.mongodb:bson:5.2.1'
 
 	testImplementation platform('org.junit:junit-bom:5.10.2')

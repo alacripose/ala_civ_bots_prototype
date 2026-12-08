@@ -44,10 +44,11 @@ import java.util.regex.Pattern;
  * rebuilt on read so it cannot drift from the mount.
  *
  * Two registers, two jobs. {@link StreamLedger} is the append-only chain and the commit point — an
- * event is landed when its row is fsynced. {@link MongoStreams} is the per-civilian projection and
- * the isolation boundary — a feed is read from the agent's own stream, verified by read-back, so a
- * citizen's refusal cannot reach another citizen's toast stack. If the store is unreachable this
- * streamer serves nothing; a single merged feed is the failure both exist to prevent.
+ * event is landed when its row is fsynced. {@link StreamProjection} is the per-civilian projection
+ * and the isolation boundary — a feed is read from the agent's own stream, verified by read-back,
+ * so a citizen's refusal cannot reach another citizen's toast stack. A single merged feed is the
+ * failure both exist to prevent. The family store (`secure_shell`) is reached only by admission,
+ * which is a separate gate and is not this projection.
  *
  * The display is not here. This process does not decide what a toast looks like; it names the window,
  * the wish plan and the evidence rows, and the game client's own toast stack draws them.
@@ -59,6 +60,7 @@ public final class SurfaceStream {
 	public static final String RECEIVER = "ensouled-minecraft-server";
 	public static final String BASELINE_FORMAT = "secure-shell.port-baseline/1";
 	public static final String SYSTEM_STREAM = "ensouled-server";
+	public static final String TRAINING_PATH = "run/world/ensouled/training.jsonl";
 
 	private static final Gson GSON = new Gson();
 	private static final Pattern DIGEST = Pattern.compile("^sha256:[0-9a-f]{64}$");
@@ -69,7 +71,7 @@ public final class SurfaceStream {
 
 	private final Path root;
 	private final StreamLedger ledger;
-	private final MongoStreams mongo;
+	private final StreamProjection mongo;
 	/**
 	 * The mounted revision. A remount swaps this pair as one reference: a served payload must never
 	 * be built from the new windows and the previous digest, or the old windows and the new one.
@@ -84,7 +86,7 @@ public final class SurfaceStream {
 	private record Mounted(SurfaceDocument document, MountReceipt receipt) {
 	}
 
-	private SurfaceStream(Path root, StreamLedger ledger, MongoStreams mongo, SurfaceDocument document,
+	private SurfaceStream(Path root, StreamLedger ledger, StreamProjection mongo, SurfaceDocument document,
 			MountReceipt receipt, String token, HttpServer http) {
 		this.root = root;
 		this.ledger = ledger;
@@ -128,9 +130,9 @@ public final class SurfaceStream {
 			EnsouledMod.LOG.error("[ensouled] stream refused @surface-missing: {}", surfaceFile);
 			return null;
 		}
-		MongoStreams mongo;
+		StreamProjection mongo;
 		try {
-			mongo = MongoStreams.open(System.getenv("ENSOULED_MONGO_URI"), PROJECT);
+			mongo = StreamProjection.open(root, PROJECT);
 		} catch (SurfaceRefusal unavailable) {
 			EnsouledMod.LOG.error("[ensouled] stream refused {} — the per-agent store is required, so nothing is served",
 					unavailable.getMessage());
@@ -162,6 +164,15 @@ public final class SurfaceStream {
 		}
 		SurfaceStream stream = new SurfaceStream(root, ledger, mongo, document, receipt, token, server);
 		stream.routes();
+		try {
+			stream.replayTraining();
+		} catch (SurfaceRefusal stale) {
+			EnsouledMod.LOG.error("[ensouled] training store refused {} — nothing is served",
+					stale.getMessage());
+			stream.executor.shutdownNow();
+			mongo.close();
+			return null;
+		}
 		server.setExecutor(stream.executor);
 		server.start();
 		ledger.listen(stream::announce);
@@ -170,8 +181,8 @@ public final class SurfaceStream {
 		EnsouledMod.LOG.info("[ensouled] surface mounted: surface={} sequence={} state={} windows={} digest={}",
 				receipt.surface(), receipt.sequence(), receipt.state(), receipt.windows(), receipt.digest());
 		EnsouledMod.LOG.info("[ensouled] mount receipt {} at {}", receipt.receiptId(), receipt.at());
-		EnsouledMod.LOG.info("[ensouled] stream store {} at {} (per-agent isolation, read-back verified)",
-				mongo.databaseName(), mongo.uri());
+		EnsouledMod.LOG.info("[ensouled] stream projection {} at {} (per-agent isolation, read-back verified)",
+				mongo.storeName(), mongo.root());
 		EnsouledMod.LOG.info("[ensouled] served stream on http://127.0.0.1:{} (token file run/stream.token, ledger row {})",
 				port(), ledger.headSeq());
 		return stream;
@@ -221,6 +232,63 @@ public final class SurfaceStream {
 		}
 		mongo.register(SYSTEM_STREAM, document().id(), receipt().digest());
 		EnsouledMod.LOG.info("[ensouled] stream store replay: {} row(s) verified, {} refused", verified, refused);
+	}
+
+	/**
+	 * Project the local learning log into the shared store before serving. The JSONL file is the
+	 * durable append log; Mongo is the projection a reader shares. Replaying every row on mount
+	 * closes rows written while the store was down and makes a partial store catch up instead of
+	 * silently serving an older learning set. Any unverified row refuses the mount.
+	 */
+	private void replayTraining() {
+		Path file = root.resolve(TRAINING_PATH);
+		if (!Files.isRegularFile(file)) {
+			EnsouledMod.LOG.info("[ensouled] training store reconcile: no local rows yet");
+			return;
+		}
+		int verified = 0;
+		int refused = 0;
+		try {
+			for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+				if (line.isBlank()) {
+					continue;
+				}
+				JsonObject row;
+				try {
+					row = JsonParser.parseString(line).getAsJsonObject();
+				} catch (RuntimeException malformed) {
+					refused++;
+					continue;
+				}
+				String agent = trainingField(row, "client", trainingField(row, "actor", "training"));
+				if (agent.isBlank()) {
+					agent = "training";
+				}
+				List<String> mismatches;
+				try {
+					mismatches = mongo.recordTraining(agent, row);
+				} catch (RuntimeException unavailable) {
+					throw new SurfaceRefusal("training-store-unavailable", agent,
+							unavailable.getMessage());
+				}
+				if (mismatches.isEmpty()) {
+					verified++;
+				} else {
+					refused++;
+					EnsouledMod.LOG.error("[ensouled] training row for {} read back different: {}",
+							agent, mismatches);
+				}
+			}
+		} catch (IOException unreadable) {
+			throw new SurfaceRefusal("training-store-unreadable", file.toString(),
+					unreadable.getMessage());
+		}
+		EnsouledMod.LOG.info("[ensouled] training store reconcile: {} row(s) verified, {} refused",
+				verified, refused);
+		if (refused > 0) {
+			throw new SurfaceRefusal("training-store-stale", file.toString(), refused
+					+ " local training row(s) did not read back; refusing to serve a stale learning store");
+		}
 	}
 
 	/** A committed row is projected and announced; an unverified projection is not announced. */
@@ -406,7 +474,7 @@ public final class SurfaceStream {
 				body.addProperty("head", ledger.headSeq());
 				body.addProperty("surface", receipt().surface());
 				body.addProperty("state", receipt().state());
-				body.addProperty("store", mongo.databaseName());
+				body.addProperty("store", mongo.storeName());
 				respond(exchange, 200, body);
 			} catch (IOException closed) {
 				exchange.close();
@@ -630,12 +698,36 @@ public final class SurfaceStream {
 		return merged;
 	}
 
+	private static String trainingField(JsonObject row, String key, String fallback) {
+		if (row == null || !row.has(key) || row.get(key).isJsonNull()) {
+			return fallback;
+		}
+		JsonElement value = row.get(key);
+		return value.isJsonPrimitive() ? value.getAsString() : fallback;
+	}
+
 	/** Machine text a sentence can carry: ids and codes survive, punctuation that ends a clause does not. */
 	private static String plain(String raw) {
 		if (raw == null) {
 			return "";
 		}
 		return raw.replace('[', '(').replace(']', ')').replace('\n', ' ').trim();
+	}
+
+	/** Project one learning row into the shared store, with the same read-back rule as the stream. */
+	public void training(JsonObject row) {
+		if (row == null) {
+			return;
+		}
+		String agent = trainingField(row, "client", trainingField(row, "actor", "training"));
+		if (agent.isBlank()) {
+			agent = "training";
+		}
+		List<String> mismatches = mongo.recordTraining(agent, row);
+		if (!mismatches.isEmpty()) {
+			throw new SurfaceRefusal("training-store-mismatch", agent,
+					String.join("; ", mismatches));
+		}
 	}
 
 	/**
@@ -940,7 +1032,7 @@ public final class SurfaceStream {
 		return ledger;
 	}
 
-	public MongoStreams store() {
+	public StreamProjection store() {
 		return mongo;
 	}
 }

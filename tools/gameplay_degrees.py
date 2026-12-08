@@ -447,17 +447,19 @@ def ingest_proof(root: Path) -> dict[str, Any]:
 
 
 def mongo_parity(root: Path) -> dict[str, Any]:
-    """Compare the durable append logs with their MongoDB projection, as a required gate.
+    """Compare the durable append logs with their per-agent file projection, as a required gate.
 
-    The store is not advisory: a projection that lags the ledger or holds rows the chain never
+    The projection is not advisory: one that lags the ledger or holds rows the chain never
     committed is the drift this report refuses. The script names PASS/BEHIND/DRIFT/REFUSED; only
-    PASS is a pass here.
+    PASS is a pass here. It is a file under `run/stream/projection`, not a database: the mod opens
+    no store of its own, and the family store (`secure_shell`) is reached only by admission.
     """
     script = root / "tools" / "mongo_parity.py"
     result: dict[str, Any] = {
         "script": str(script),
         "state": "NOT_RUN",
-        "database": "ensouled_streams",
+        "database": None,
+        "store": "files:run/stream/projection",
         "detail": "tools/mongo_parity.py was not run",
         "counts": {},
     }
@@ -552,7 +554,7 @@ def build_report(root: Path, openlock: Path, install: str | None) -> dict[str, A
         # not fatal here: the mount is the only reconciler, and refusing the mount would refuse the
         # repair. `verifyStore` refuses BEHIND for every build/check until that mount has run.
         report["errors"].append(
-            f"mongo projection: {report['mongo']['state']} -- {report['mongo'].get('detail', '')}")
+            f"stream projection: {report['mongo']['state']} -- {report['mongo'].get('detail', '')}")
 
     gameplay = [row for row in rows if row["number"] >= 1]
     report["summary"] = {
@@ -700,14 +702,14 @@ def render_human(report: dict[str, Any]) -> str:
         lines.append(f"  FAIL    {failure}")
     lines.append("")
     mongo = report.get("mongo") or {}
-    lines.append("mongo projection (durable ledger/training -> ensouled_streams, read-back verified):")
+    lines.append("stream projection (durable ledger/training -> run/stream/projection, read-back verified):")
     lines.append(f"  state   {mongo.get('state', 'UNKNOWN')}")
-    if mongo.get("uri"):
-        lines.append(f"  store   {mongo.get('uri')} / {mongo.get('database', 'ensouled_streams')}")
+    if mongo.get("store"):
+        lines.append(f"  store   {mongo.get('store')} (no database opened by the mod)")
     counts = mongo.get("counts") or {}
     if counts:
         lines.append("  rows    local ledger={local_ledger_rows} training={local_training_rows}; "
-                     "store events={store_events} training={store_training}".format(**counts))
+                     "projected events={projected_events} training={projected_training}".format(**counts))
     if mongo.get("detail"):
         lines.append(f"  detail  {mongo.get('detail')}")
     if mongo.get("state") != "PASS":
