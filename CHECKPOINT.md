@@ -45,7 +45,7 @@ prove §44.5's Fabric client-mod parity.
 **Fixed on the real path.**
 - **Pathfinder freeze.** After two genuine 18 s walk timeouts, `bot.pathfinder.stop()` left
  `stopPathing` set. The next `goto` called `setGoal`, flushed the flag, emitted `path_stop`, and rejected
- immediately as “Path was stopped…”. `stopMovement()` now calls `setGoal(null)` and `gotoGoal()` keeps
+ immediately as "Path was stopped...". `stopMovement()` now calls `setGoal(null)` and `gotoGoal()` keeps
  abandoned promises handled. The same Node body then reached `-1,64,14`, `-18,70,0`, and later
  `-45,70,-2` with ordinary path steps.
 - **Speech had no outbound Node transport.** `SpeechRoutes` sent `ensouled:speech` to a Fabric client.

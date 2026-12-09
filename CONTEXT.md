@@ -7,8 +7,8 @@ no design.
 ## Lifetimes
 
 **World**:
-The durable container whose clock, seed, schema, and history outlive every session. Closing it pauses
-it. it is not deleted.
+The durable container. Its clock, seed, schema, and history outlive every session. Closing it pauses
+it. It is not deleted.
 _Avoid_: server, save, instance, game.
 
 **Homebase**:
