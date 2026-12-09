@@ -1,14 +1,15 @@
 # Ensouled
 
-A persistent world of residents who speak a compiled English, act through bodies, and leave evidence
-for everything they claim. This file is the vocabulary only: no file names, no field names, no design.
+A persistent world of residents. They speak a compiled English, act through bodies, and leave
+evidence for everything they claim. This file is the vocabulary only: no file names, no field names,
+no design.
 
 ## Lifetimes
 
 **World**:
 The durable container whose clock, seed, schema, and history outlive every session. Closing it pauses
 it. it is not deleted.
-_Avoid_: server, save, instance, game
+_Avoid_: server, save, instance, game.
 
 **Homebase**:
 A persistent settlement inside a World, with its own claim, permissions, upkeep, inventory and

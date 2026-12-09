@@ -4,12 +4,14 @@
 ## 2026-11-02, shploingus corpus and project docs ingested. a wish without a target is an aspiration
 
 **Language.** `tools/pdf_extract.py` converted all 14 PDFs under `shploingus-clean/docs` (679,819
-characters) before ingestion. `tools/prose_ingest_mods.py` now reads Rust `//` and `/* */` comments,
-skips `.git`, `target`, `node_modules` and tool caches, and accepts repeated `--root` plus
+characters) before ingestion. `tools/prose_ingest_mods.py` now reads Rust `//` and `/* */` comments.
+It skips `.git`, `target`, `node_modules` and tool caches. It accepts repeated `--root` plus
 `--exclude`. The corpus compiled to `tools/shploingus_lexicon.tsv` (20,762 words from 29 sources,
 including the `crates` and `clean-room` Rust trees). this project's `docs/` compiled to
-`tools/project_lexicon.tsv` (9,066 words from 30 sources, with `ping_wheel_messages.md` left to its
-own extractor). The baseline merge reports 103,546 attested words.
+`tools/project_lexicon.tsv` (9,066 words from 30 sources). `ping_wheel_messages.md` is left to its
+own extractor.
+
+The baseline merge reports 103,546 attested words.
 
 **Aspiration.** A parsed wish whose noun has no learned or visible target no longer returns
 `wish-unknown-target`. `WorkLedger.offer` returns `wish-aspiration` without opening a commitment or
@@ -27,12 +29,13 @@ server was started with `-x compileGameplayDegrees` rather than treating that re
 ## 2026-11-02, Node body: native chat restored, per-body client evidence
 
 **Layer correction (2026-11-02).** Axis is not a Node-side decision layer. It is the server-side
-decision-tree and per-agent MongoDB management layer from the shploingus / openlock / secure-shell
-package-streamer suite. The local `dev.ensouled.axis` code is this tree's Minecraft-side gate/proof
-port. the Node process only executes motor frames and connects directly to the Minecraft server.
-The observed `civilian.axis-cells/1` rows are 200-decision count batches, not a decision tree, and
-the per-agent MongoDB store was not running at this checkpoint (`stream-store-unavailable`). The
-file motor is local-only. a deployable server needs an authenticated network motor transport.
+decision-tree and per-agent MongoDB management layer. That layer comes from the shploingus /
+openlock / secure-shell package-streamer suite. The local `dev.ensouled.axis` code is this tree's
+Minecraft-side gate/proof port. the Node process only executes motor frames and connects directly to
+the Minecraft server. The observed `civilian.axis-cells/1` rows are 200-decision count batches, not
+a decision tree. The per-agent MongoDB store was not running at this checkpoint
+(`stream-store-unavailable`). The file motor is local-only. a deployable server needs an
+authenticated network motor transport.
 
 **Surface.** Server `0.1.0+src.450acaf1` on 25565. resident Ash `agent:4491e473-c7c9-3195-a8de-330c79a24db4`.
 the connected body is the Node mineflayer process in `tools/residents/src/main.mjs`, not a Fabric client
