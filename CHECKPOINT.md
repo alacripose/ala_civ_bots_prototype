@@ -6,8 +6,8 @@
 **Language.** `tools/pdf_extract.py` converted all 14 PDFs under `shploingus-clean/docs` (679,819
 characters) before ingestion. `tools/prose_ingest_mods.py` now reads Rust `//` and `/* */` comments.
 It skips `.git`, `target`, `node_modules` and tool caches. It accepts repeated `--root` plus
-`--exclude`. The corpus compiled to `tools/shploingus_lexicon.tsv` (20,762 words from 29 sources,
-including the `crates` and `clean-room` Rust trees). this project's `docs/` compiled to
+`--exclude`. The corpus compiled to `tools/shploingus_lexicon.tsv`. It holds 20,762 words from 29
+sources, including the `crates` and `clean-room` Rust trees. this project's `docs/` compiled to
 `tools/project_lexicon.tsv` (9,066 words from 30 sources). `ping_wheel_messages.md` is left to its
 own extractor.
 
