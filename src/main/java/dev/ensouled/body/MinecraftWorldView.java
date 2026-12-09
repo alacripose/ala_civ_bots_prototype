@@ -3,7 +3,9 @@ package dev.ensouled.body;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
+import dev.ensouled.core.CraftProposal;
 import dev.ensouled.core.DroppedItem;
 import dev.ensouled.core.EntityStimulus;
 import dev.ensouled.core.InventorySlot;
@@ -104,6 +106,12 @@ public final class MinecraftWorldView implements WorldView {
 	@Override
 	public int countItem(String itemId) {
 		return body.countItem(itemId);
+	}
+
+	@Override
+	public List<CraftProposal> craftProposals(Set<String> learnedRecipeIds, int limit) {
+		return RecipeDiscovery.propose(body.getWorld(), inventory(), learnedRecipeIds, limit,
+				RecipeDiscovery.hasCraftingTable(this));
 	}
 
 	@Override

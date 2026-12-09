@@ -4,9 +4,7 @@ import dev.ensouled.core.AgentIdentity;
 import dev.ensouled.core.EpisodeKind;
 import dev.ensouled.core.EvidenceKind;
 import dev.ensouled.core.MindLedger;
-import dev.ensouled.core.Voice;
 import dev.ensouled.core.StreamNotices;
-import dev.ensouled.core.Talk;
 import dev.ensouled.core.Vec3i;
 import dev.ensouled.core.Wishes;
 import dev.ensouled.core.WorldView;
@@ -22,18 +20,16 @@ import dev.ensouled.core.WorldView;
  */
 public final class WishDesk {
 
-	/** A being answers at most one wish at a time, so a queue of them cannot become its voice. */
+	/** A being takes up at most one wish at a time, so a queue cannot trample the work in flight. */
 	private static final int WISH_INTERVAL_TICKS = 100;
 
 	private final AgentIdentity identity;
 	private final MindLedger ledger;
-	private final Voice voice;
 	private long lastWishTick;
 
-	public WishDesk(AgentIdentity identity, MindLedger ledger, Voice voice) {
+	public WishDesk(AgentIdentity identity, MindLedger ledger) {
 		this.identity = identity;
 		this.ledger = ledger;
-		this.voice = voice;
 	}
 
 	public void tick(WorldView view, long tick, String intentionId) {
@@ -84,27 +80,16 @@ public final class WishDesk {
 			return;
 		}
 		if (answer.opened()) {
-			// What it took on is said in its own words, so the person who asked hears the work
-			// exist rather than inferring it from a silent ledger row.
-			String promised = Talk.owing(answer.count(), answer.words());
-			if (!promised.isEmpty()) {
-				voice.say(promised, tick);
-			}
+			// The work is on the record. Do not synthesize an acknowledgment before the being
+			// has chosen an action: the package-backed execution is the answer, and a sentence
+			// invented here would be a second, unrelated decision.
 			return;
 		}
-		// Ambiguous is not understood: the being asks about the half it is missing, or says it
-		// cannot tell (addendum E.4).
-		// Only a missing number earns "How many?" An unread thing or an unlearned target asks
-		// what it should bring, not how many of a word it does not know.
-		String ask = "wish-no-count".equals(answer.code())
-				? Talk.askHowMany(answer.words()) : Talk.askWhat();
-		if (!ask.isEmpty()) {
-			voice.say(ask, tick);
-			StreamNotices.noted(identity.agentId(), "wish " + wish.id(), "wish-asked", ask);
-			return;
-		}
-		StreamNotices.refuse(identity.agentId(), "wish " + wish.id(), "wish-unsupported",
-				"I cannot tell what you are asking me to bring, and I will not invent it");
+		// The operator asked through the stream, so the missing half is named there. This is
+		// not a line put into chat by a second decision layer.
+		String code = "wish-no-count".equals(answer.code())
+				? "wish-needs-count" : "wish-needs-thing";
+		StreamNotices.noted(identity.agentId(), "wish " + wish.id(), code, answer.why());
 	}
 
 	/**
@@ -117,13 +102,10 @@ public final class WishDesk {
 		if (owed.isEmpty()) {
 			return false;
 		}
-		String answer = Talk.owing(owed.get().deliverable().count(), owed.get().deliverable().words());
-		if (answer.isEmpty()) {
-			return false;
-		}
 		ledger.note(tick, identity.agentId(), intentionId, EvidenceKind.SOCIAL, "", "wish_answered",
 				wish.id() + ": " + wish.text() + " — answered from " + owed.get().commitmentId());
-		voice.say(answer, tick);
+		StreamNotices.noted(identity.agentId(), "wish " + wish.id(), "wish-answer",
+				owed.get().deliverable().count() + " " + owed.get().deliverable().words());
 		return true;
 	}
 }

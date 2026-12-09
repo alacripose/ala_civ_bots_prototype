@@ -1,0 +1,178 @@
+{
+  "repo": "C:\\Users\\ala\\Documents\\ala_civ_bots_prototype",
+  "at": "2026-11-20T18:11:55+00:00",
+  "file_digest": "163c942a8d718636318741e5c9ca8c57463ea0cee276568f2881ab62c9c2f2c8",
+  "sections": 9,
+  "ladders": {
+    "evidence_grade": {
+      "A": 5,
+      "C": 4
+    },
+    "gate_status": {
+      "current": 8,
+      "refuted": 1
+    },
+    "evidence_origin": {
+      "diagnostic": 7,
+      "owner": 2
+    }
+  },
+  "open_limits": [
+    {
+      "id": "6b54391d8c",
+      "section": "## 2026-11-20 \u2014 evidence is superseded, and every gap is a ticket",
+      "date": "2026-11-20",
+      "text": "- **A \"Not checked\" line is a ticket, not an apology.** It carries an id in"
+    },
+    {
+      "id": "2644af20f3",
+      "section": "## 2026-11-20 \u2014 evidence is superseded, and every gap is a ticket",
+      "date": "2026-11-20",
+      "text": "`artifacts/agents-judge.json` under `open_limits`. It is closed by a later measured section that"
+    },
+    {
+      "id": "1830cca8ca",
+      "section": "## 2026-11-20 \u2014 evidence is superseded, and every gap is a ticket",
+      "date": "2026-11-20",
+      "text": "- **A repeated gap is a refusal.** A limit that survives several turns without a closing attempt is"
+    },
+    {
+      "id": "f9c61bfa24",
+      "section": "## 2026-11-20 \u2014 evidence is superseded, and every gap is a ticket",
+      "date": "2026-11-20",
+      "text": "`limit-stale`, and the work to close it is the ticket it already has."
+    },
+    {
+      "id": "f2e02fbccb",
+      "section": "## 2026-11-20 \u2014 evidence is superseded, and every gap is a ticket",
+      "date": "2026-11-20",
+      "text": "the judge export, which states what is current, what is superseded and what is still open."
+    }
+  ],
+  "rows": [
+    {
+      "heading": "__head__",
+      "date": "",
+      "digest": "7eda1e5e24382372a4a10ee240e0ca434c6ae27d985f5e19d76e9998306b5f38",
+      "evidence_grade": "C",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## Push early and often",
+      "date": "",
+      "digest": "3056b3d9a17079d601bcccf3701411e5bf9b3d49e13bcf95b038d627cd5b838a",
+      "evidence_grade": "A",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## Track work through tickets and pull requests",
+      "date": "",
+      "digest": "32e9ec8b27fb797f3d48773e3082d1ec9b2e10b426a2d7088e95655de744ca34",
+      "evidence_grade": "C",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## Build the maximal system now; trim API surface later",
+      "date": "",
+      "digest": "97f9ab5c684e692649e2c3cb57e9b79aa9e9b8f83059c9917c7119c70433af8d",
+      "evidence_grade": "A",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## The gates are not advisory",
+      "date": "",
+      "digest": "d6f0ce0162f759a45cf014c94cc3f3cc789f62fa4c2ff67327b79109530e3c1f",
+      "evidence_grade": "C",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## 1. Formats: upgraded and legacy",
+      "date": "",
+      "digest": "83237985ba5be1e4f8f7cf9a98c920ddefefcdaaf10d042fc36f1e92ddab074b",
+      "evidence_grade": "A",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [
+        "dl-enclave"
+      ],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## 2. Status to the shell connection",
+      "date": "",
+      "digest": "28eb310a6185dd23fdf480801111f497e2d56c5590fc3354288200ca6561ea1f",
+      "evidence_grade": "C",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## 3. Resynthesizing this file",
+      "date": "",
+      "digest": "d945f75acced322abff3752a2b196d0da0883adf83ea77743f06b9699a9c8862",
+      "evidence_grade": "C",
+      "gate_status": "current",
+      "evidence_origin": "diagnostic",
+      "refusals": [
+        "agents-authority-trimmed"
+      ],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## 2026-11-20 \u2014 agents files stay readable, and the judge reads the archive",
+      "date": "2026-11-20",
+      "digest": "496b6aaecf2974a9d20558ea357400e62762a8549872a35af2374a674a539c21",
+      "evidence_grade": "A",
+      "gate_status": "refuted",
+      "evidence_origin": "owner",
+      "refusals": [
+        "shorthand-compaction"
+      ],
+      "limits": [],
+      "superseded_by": ""
+    },
+    {
+      "heading": "## 2026-11-20 \u2014 evidence is superseded, and every gap is a ticket",
+      "date": "2026-11-20",
+      "digest": "cbcaaf7958f90063ee016986ebdfc321c04bdb7b6ef6bc4323e7b3c6386ed40c",
+      "evidence_grade": "A",
+      "gate_status": "current",
+      "evidence_origin": "owner",
+      "refusals": [
+        "limit-stale"
+      ],
+      "limits": [
+        "- **A \"Not checked\" line is a ticket, not an apology.** It carries an id in",
+        "`artifacts/agents-judge.json` under `open_limits`. It is closed by a later measured section that",
+        "- **A repeated gap is a refusal.** A limit that survives several turns without a closing attempt is",
+        "`limit-stale`, and the work to close it is the ticket it already has.",
+        "the judge export, which states what is current, what is superseded and what is still open."
+      ],
+      "superseded_by": ""
+    }
+  ]
+}

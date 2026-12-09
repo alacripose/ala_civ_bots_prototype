@@ -1,10 +1,12 @@
 package dev.ensouled.mind;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import dev.ensouled.EnsouledMod;
@@ -13,6 +15,8 @@ import dev.ensouled.body.MobBodyAdapter;
 import dev.ensouled.body.NetworkPlayerBodyAdapter;
 import dev.ensouled.body.PlayerBodyAdapter;
 import dev.ensouled.core.AgentIdentity;
+import dev.ensouled.core.AgentMind;
+import dev.ensouled.core.Affect;
 import dev.ensouled.domain.WorldState;
 import dev.ensouled.core.ChatTranscript;
 import dev.ensouled.core.ContinuityState;
@@ -74,6 +78,8 @@ public final class AgentManager implements SocialSeam {
 	 */
 	private static final java.util.Set<String> RESIDENTS = residentRoster();
 	private boolean materializationPending = true;
+	/** The saved population plan and its automatic reconciliation loop. */
+	private Autopopulation population;
 
 	private AgentManager(MinecraftServer server) {
 		this.server = server;
@@ -121,6 +127,8 @@ public final class AgentManager implements SocialSeam {
 		// transcript rather than a fresh one (§47.4).
 		ChatTranscript.open(MindStorage.directoryFor(server).toPath());
 		instance.lives.recover();
+		instance.population = Autopopulation.open(server, instance);
+		instance.population.start();
 	}
 
 	/**
@@ -130,6 +138,9 @@ public final class AgentManager implements SocialSeam {
 
 	public static void onServerStopping(MinecraftServer server) {
 		if (instance != null) {
+			if (instance.population != null) {
+				instance.population.save();
+			}
 			instance.saveAll();
 			MindJournal.uninstall(instance.lives.journal());
 			instance.lives.journal().close();
@@ -177,6 +188,9 @@ public final class AgentManager implements SocialSeam {
 		if (++ticksSinceSave >= AUTOSAVE_INTERVAL_TICKS) {
 			saveAll();
 			ticksSinceSave = 0;
+		}
+		if (population != null) {
+			population.tick();
 		}
 	}
 
@@ -378,6 +392,67 @@ public final class AgentManager implements SocialSeam {
 		return registerNew(adapter, name, pos, newIdentity(adapter.agentId(), name, server.getTicks()));
 	}
 
+	/**
+	 * Spawn a primary body whose name is chosen by the new agent's own wheel digest and profile
+	 * identity. The corpus supplies the words; this method supplies no name. Reserved and already
+	 * saved names are refused so a persistent life cannot be duplicated by a new spawn.
+	 */
+	public AgentRecord spawnPlayerAuto(ServerWorld world, Vec3i pos, Set<String> unavailable) {
+		if (!lives.canMint()) {
+			EnsouledMod.LOG.error("[ensouled] refusing an automatic spawn: {}",
+					store() == null ? "no store" : store().describe());
+			return null;
+		}
+		UUID profileId = UUID.randomUUID();
+		Set<String> blocked = new HashSet<>();
+		if (unavailable != null) {
+			blocked.addAll(unavailable);
+		}
+		blocked.addAll(knownNames());
+		String name = AgentMind.chooseName(Affect.initial(), profileId, blocked);
+		if (name.isBlank()) {
+			EnsouledMod.LOG.error("[ensouled] no free corpus-attested name for automatic resident; "
+					+ "the spawn is refused");
+			return null;
+		}
+		FakePlayerBody body = FakePlayerBody.materialize(server, world, profileId, name, pos);
+		PlayerBodyAdapter adapter = new PlayerBodyAdapter(body);
+		return registerNew(adapter, name, pos, newIdentity(adapter.agentId(), name, server.getTicks()));
+	}
+
+	/**
+	 * Restore a saved primary player body instead of minting a new identity with the same name.
+	 * The unbound mind keeps its agent id, profile, memories and body data; the name is only a
+	 * lookup key here, never a replacement.
+	 */
+	public AgentRecord restorePlayer(ServerWorld world, Vec3i pos, String name) {
+		if (name == null || name.isBlank() || ExternalBrains.isExternal(name)) {
+			return null;
+		}
+		MindStorage.LoadedMind saved = null;
+		for (MindStorage.LoadedMind candidate : lives.unbound()) {
+			if (candidate.name().equalsIgnoreCase(name)) {
+				saved = candidate;
+				break;
+			}
+		}
+		if (saved == null) {
+			return null;
+		}
+		if (saved.state() == ContinuityState.INTEGRITY_BLOCKED) {
+			EnsouledMod.LOG.error("[ensouled] refusing to restore {}: record is INTEGRITY_BLOCKED ({})",
+					name, saved.condition());
+			return null;
+		}
+		UUID profileId = parseUuid(saved.profileId());
+		if (profileId == null || (!saved.bodyKind().isEmpty() && !"player".equals(saved.bodyKind()))) {
+			return null;
+		}
+		FakePlayerBody body = FakePlayerBody.materialize(server, world, profileId, saved.name(), pos);
+		bind(new PlayerBodyAdapter(body));
+		return byAgentId("agent:" + profileId).orElse(null);
+	}
+
 	private AgentRecord registerNew(BodyAdapter adapter, String name, Vec3i pos, AgentIdentity identity) {
 		AuthorityGateway gate = AuthorityFactory.provisional(adapter.agentId(), pos, HOME_RADIUS, HARVEST_BUDGET);
 		String entityId = adapter.entity() == null ? "" : adapter.entity().getUuidAsString();
@@ -468,6 +543,22 @@ public final class AgentManager implements SocialSeam {
 			}
 		}
 		return Optional.empty();
+	}
+
+	/** Every name already owned by a live record or a saved, waiting mind. */
+	public Set<String> knownNames() {
+		Set<String> names = new HashSet<>();
+		for (AgentRecord record : records.values()) {
+			names.add(record.name());
+		}
+		if (store() != null) {
+			for (MindStorage.LoadedMind mind : store().minds()) {
+				if (mind.name() != null && !mind.name().isBlank()) {
+					names.add(mind.name());
+				}
+			}
+		}
+		return names;
 	}
 
 	/**
@@ -656,6 +747,11 @@ public final class AgentManager implements SocialSeam {
 
 	public long storageGeneration() {
 		return lives.storageGeneration();
+	}
+
+	/** The world's autopopulation plan: presets, groups and the automatic loop. */
+	public Autopopulation population() {
+		return population;
 	}
 
 	/** Every snapshot point: the journal, the lives that are waiting, and the lives at work. */

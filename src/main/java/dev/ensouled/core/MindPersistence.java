@@ -96,6 +96,18 @@ public final class MindPersistence {
 		}
 		root.putNodeList("practice", practiceNodes);
 
+		List<StateNode> recipeNodes = new ArrayList<>();
+		for (LearnedRecipe recipe : ledger.recipes().values()) {
+			recipeNodes.add(new StateNode()
+					.putString("id", recipe.recipeId()).putString("output", recipe.outputId())
+					.putInt("count", recipe.outputCount()).putString("inputs",
+							new CraftProposal(recipe.recipeId(), recipe.outputId(), recipe.outputCount(),
+									recipe.inputs(), false).encodeInputs())
+					.putLong("t", recipe.learnedTick()).putString("from", recipe.learnedFrom())
+					.putInt("successes", recipe.successes()));
+		}
+		root.putNodeList("recipes", recipeNodes);
+
 
 		mind.currentIntention()
 				.filter(intention -> intention.state().active())
@@ -189,6 +201,15 @@ public final class MindPersistence {
 			}
 		}
 		ledger.restorePractice(practiced);
+
+		List<LearnedRecipe> learnedRecipes = new ArrayList<>();
+		for (StateNode n : root.nodes("recipes")) {
+			learnedRecipes.add(new LearnedRecipe(n.string("id", ""), n.string("output", ""),
+					n.integer("count", 0),
+					CraftProposal.decodeInputs(n.string("inputs", "")),
+					n.lng("t", 0L), n.string("from", ""), n.integer("successes", 1)));
+		}
+		ledger.restoreRecipes(learnedRecipes);
 
 		StateNode inFlight = root.node("in_flight");
 		if (inFlight.keys().contains("intention")) {

@@ -92,6 +92,8 @@ public final class PlayerMotor implements Motor {
 			step = pollCollect(collect);
 		} else if (active instanceof MotorCommand.Eat eat) {
 			step = pollEat(eat);
+		} else if (active instanceof MotorCommand.Craft craft) {
+			step = pollCraft(craft);
 		} else if (active instanceof MotorCommand.Wait wait) {
 			step = elapsed >= wait.ticks()
 					? MotorResult.success("waited", "waited " + elapsed + " ticks", Map.of())
@@ -433,6 +435,29 @@ public final class PlayerMotor implements Motor {
 		facts.put("food_after", Integer.toString(player.getHungerManager().getFoodLevel()));
 		facts.put("item_consumed", eat.itemId());
 		return MotorResult.success("ate", "consumed " + eat.itemId(), facts);
+	}
+
+	/** The recipe graph decides the output; this only supplies the player's real inventory. */
+	private MotorResult pollCraft(MotorCommand.Craft craft) {
+		return CraftingExecutor.craft(player.getWorld(), craft.recipeId(), this::countItem,
+				this::consumeItem, stack -> player.getInventory().offerOrDrop(stack));
+	}
+
+	private boolean consumeItem(String itemId, int count) {
+		if (countItem(itemId) < count) {
+			return false;
+		}
+		int remaining = count;
+		for (int i = 0; i < player.getInventory().size() && remaining > 0; i++) {
+			ItemStack stack = player.getInventory().getStack(i);
+			if (stack.isEmpty() || !Registries.ITEM.getId(stack.getItem()).toString().equals(itemId)) {
+				continue;
+			}
+			int taken = Math.min(remaining, stack.getCount());
+			stack.decrement(taken);
+			remaining -= taken;
+		}
+		return remaining == 0;
 	}
 
 	private MotorResult pollAway(MotorCommand.MoveAwayFrom away) {

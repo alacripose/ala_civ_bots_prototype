@@ -2,6 +2,7 @@ package dev.ensouled.core;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * What the agent can perceive and verify, and nothing more (§6.1, §32 "Local knowledge").
@@ -33,6 +34,15 @@ public interface WorldView {
 	List<InventorySlot> inventory();
 
 	int countItem(String itemId);
+
+	/**
+	 * Recipes the game says this body's current inventory can make, best first. The implementation
+	 * reads the world's recipe manager; it must not invent a recipe or name an output. Empty is a
+	 * legitimate answer: a body with no matching recipe has nothing it can try.
+	 */
+	default List<CraftProposal> craftProposals(Set<String> learnedRecipeIds, int limit) {
+		return List.of();
+	}
 
 	List<EntityStimulus> entities(int radius);
 

@@ -70,7 +70,7 @@ dependencies {
 //
 // Override the corpus location with -PproseCorpus=<path> or ENSOULED_PROSE_CORPUS.
 def proseCorpus = providers.gradleProperty('proseCorpus')
-		.orElse(System.getenv('ENSOULED_PROSE_CORPUS') ?: 'C:\\Users\\ala\\Documents\\agent_god_files\\prose_logic')
+		.orElse(System.getenv('ENSOULED_PROSE_CORPUS') ?: '<home>\\Documents\\agent_god_files\\prose_logic')
 		.get()
 
 def proseBaseline = file('src/main/resources/ensouled/prose_baseline.tsv')
@@ -83,14 +83,14 @@ def pingWheelExpectations = file('tools/proofs/ping_wheel/expectations.json')
 // The external shploingus corpus is 8.8 GB, so its extraction and ingestion stay manual. Its
 // compiled lexicon is committed with the project and merged into the baseline like any other
 // source; the tasks exist so a later corpus change can be reproduced rather than hand-copied.
-def shploingusRoot = file('C:/Users/ala/Documents/shploingus-clean')
+def shploingusRoot = file('C:/home/<user>/Documents/shploingus-clean')
 def shploingusPdfText = file('tools/proofs/pdf_text')
 def shploingusLexicon = file('tools/shploingus_lexicon.tsv')
 def shploingusReport = file('tools/shploingus_lexicon.report.json')
 // The game tree's Markdown is a separate, explicit corpus: the manifest names every file, so a
 // large references tree is read without walking its vendored dependencies. Like the Rust/PDF
 // corpus this task is manual; its compiled lexicon is committed and merged into every build.
-def shploingusGameRoot = file('C:/Users/ala/Documents/shploingus-game')
+def shploingusGameRoot = file('C:/home/<user>/Documents/shploingus-game')
 def shploingusMdManifest = file('tools/shploingus_md_files.txt')
 def shploingusMdLexicon = file('tools/shploingus_md_lexicon.tsv')
 def shploingusMdReport = file('tools/shploingus_md_lexicon.report.json')
@@ -265,7 +265,7 @@ tasks.register('recordLiveWish', JavaExec) {
 // absence is reported as an external absence rather than converted into a pass. The report is also
 // written to build/reports/gameplay-degrees.txt so a build log can be checked after the fact.
 def openlockRoot = providers.gradleProperty('openlockRoot')
-		.orElse(System.getenv('OPENLOCK_ROOT') ?: 'C:\\Users\\ala\\Documents\\openlock')
+		.orElse(System.getenv('OPENLOCK_ROOT') ?: '<home>\\Documents\\openlock')
 		.get()
 def openlockInstall = providers.gradleProperty('openlockInstall').orNull
 def gameplayDegreesReport = layout.buildDirectory.file('reports/gameplay-degrees.txt')

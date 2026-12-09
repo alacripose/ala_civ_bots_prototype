@@ -64,6 +64,33 @@ public final class CandidateGenerator {
 					now));
 		}
 
+		// A ticket whose target was learned from the stream asks for a block this body can
+		// actually see. The generic gather primitive is the testing action; it is not a table of
+		// nouns, and the block ids came from the learner.
+		WorkLedger workLedger = WorkLedger.get();
+		if (workLedger != null) {
+			for (VisibleBlock block : workLedger.openTargets(actor, view)) {
+				int distance = (int) Math.round(body.distanceTo(block.pos()));
+				boolean reachable = view.canReach(block.pos());
+				out.add(new Candidate(
+						"cand:gather:" + block.pos(),
+						Phase1GatePolicy.SKILL_GATHER,
+						block.pos(),
+						block.blockId(),
+						0,
+						work(actor, Phase1GatePolicy.SKILL_GATHER),
+						650,
+						mind.ledger().stats(Phase1GatePolicy.SKILL_GATHER).habitStrength(),
+						120,
+						0,
+						0,
+						distance * 45,
+						reachable ? 0 : 400,
+						1,
+						now));
+			}
+		}
+
 		if (view.needs().hungry() && hasEdible(view)) {
 			out.add(new Candidate(
 					"cand:eat:" + body,
@@ -235,6 +262,29 @@ public final class CandidateGenerator {
 						1,
 						now));
 			}
+		}
+		// A body makes what the world's recipe graph says its own inventory can make. There is no
+		// learned-output menu here: the game supplies the recipe, and an unknown recipe is worth a
+		// try before a known one because trying it is how this mind's recipe memory grows.
+		int craftIndex = 0;
+		for (CraftProposal proposal : view.craftProposals(mind.ledger().knownRecipeIds(), 6)) {
+			boolean known = mind.ledger().knownRecipeIds().contains(proposal.recipeId());
+			out.add(new Candidate(
+					"cand:craft:" + proposal.recipeId(),
+					Phase1GatePolicy.SKILL_MAKE,
+					body,
+					proposal.recipeId(),
+					0,
+					0,
+					known ? 120 : 480,
+					mind.ledger().stats(Phase1GatePolicy.SKILL_MAKE).habitStrength(),
+					known ? 0 : 80,
+					0,
+					proposal.inputs().size() * 2,
+					0,
+					known ? 120 : 40,
+					2,
+					now + craftIndex++));
 		}
 		// Being up and about is what a body does when it is not tired: the world is a place to walk
 		// in, not a place to stand in until something urgent happens. This is always available, so a

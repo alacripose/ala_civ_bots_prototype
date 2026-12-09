@@ -1,17 +1,16 @@
 package dev.ensouled.core;
 
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
- * What a being does when it is not deciding: it thinks out loud, and at rest it works its memories
- * over as dreams.
+ * What a being does when it is not deciding: it thinks, and at rest it works its memories over as
+ * dreams.
  *
  * <p>This is the mind's off-path, and it names no intention, moves no body and changes nothing in the
  * world — which is exactly why it was worth taking out of {@link AgentMind}: the decision chain stays
  * readable, and everything that only makes noise lives here. All three intervals are this class's
- * own; the one thing it borrows is the mind's speech pacing, so a murmur cannot tread on a sentence
- * the being has just spoken to somebody.
+ * own. A murmur is a private thought, recorded as an episode; public speech is chosen by the Voice
+ * from the decision package, never emitted from here.
  */
 public final class InnerLife {
 	/** How often a being mutters to itself. */
@@ -21,29 +20,25 @@ public final class InnerLife {
 
 	private final AgentIdentity identity;
 	private final MindLedger ledger;
-	private final Consumer<String> speech;
 	private long lastMurmurTick = Long.MIN_VALUE / 2;
 	private long lastDreamTick = Long.MIN_VALUE / 2;
 	private String lastMurmurText = "";
 
-	/** @param speech what the being does with a finished line: it says it */
-	public InnerLife(AgentIdentity identity, MindLedger ledger, Consumer<String> speech) {
+	public InnerLife(AgentIdentity identity, MindLedger ledger) {
 		this.identity = identity;
 		this.ledger = ledger;
-		this.speech = speech;
 	}
 
 	/**
-	 * One tick of the off-path. A resting being dreams; a being with nothing to say to anybody, and
-	 * nothing said recently, murmurs.
+	 * One tick of the off-path. A resting being dreams; a being with nothing thought recently
+	 * murmurs privately.
 	 */
-	public void tick(WorldView view, long now, String intentionId, boolean resting, long lastSpokenTick) {
+	public void tick(WorldView view, long now, String intentionId, boolean resting) {
 		if (resting) {
 			dream(view, now, intentionId);
 			return;
 		}
-		if (now - lastMurmurTick >= MURMUR_INTERVAL_TICKS
-				&& now - lastSpokenTick >= Voice.MIN_SPEECH_INTERVAL_TICKS * 2) {
+		if (now - lastMurmurTick >= MURMUR_INTERVAL_TICKS) {
 			murmur(view, now);
 		}
 	}
@@ -57,7 +52,7 @@ public final class InnerLife {
 		// so the shortage arm below is only reachable when nothing wood is carried at all.
 		int wood = Supplies.wood(view);
 		String woodItem = Supplies.woodItem(view);
-		String woodWords = Realizer.worldName(woodItem) + (wood == 1 ? "" : "s");
+		String woodWords = Realizer.many(Realizer.worldName(woodItem), wood);
 		int choice = Math.floorMod(identity.agentId().hashCode() + (int) now, 100);
 		if (view.needs().hungry() || choice < 30) {
 			sentence.word("i").word("need", "want", "lack").word("food", "bread");
@@ -84,7 +79,10 @@ public final class InnerLife {
 			return;
 		}
 		lastMurmurText = line;
-		speech.accept(line);
+		// A thought is evidence of the mind, not a line put into the world's chat. The body
+		// speaks only when a decision package gives it something to say.
+		ledger.remember(now, EpisodeKind.THOUGHT, line, view.bodyPos(), "murmur",
+				"ev:" + ledger.evidence().sequence());
 	}
 
 	/**

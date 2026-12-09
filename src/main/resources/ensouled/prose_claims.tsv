@@ -1,5 +1,5 @@
 # Ingested prose claims, compiled by tools/prose_compile.py — do not hand-edit.
-# source: C:\Users\ala\Documents\agent_god_files\prose_logic
+# source: <home>\Documents\agent_god_files\prose_logic
 # verb<TAB>ref<TAB>quote — what the corpus states, in its own words.
 RECORD	ARTICLES OF CONFEDERATION	ARTICLES OF CONFEDERATION
 RECORD	This report underwent a thorough discussion in Congress, from time	This report underwent a thorough discussion in Congress, from time to time, until the 15th of November, 1777; on which day, ‘‘Articles of Confederation and Perpetual Union’’ were finally agreed to in form, and they were directed to be proposed to the legislatures of all the
@@ -82105,7 +82105,7 @@ RECORD	Efﬁcient Sparse Voxel Octrees – Analysis, Extensions, and Implementat
 RECORD	Samuli Laine Tero Karras	Samuli Laine Tero Karras
 DEFINE	Our voxel codebase is open sourced and available at	Our voxel codebase is open sourced and available at http://code.google.com/p/efﬁcient-sparse-voxel-octrees/
 DEFINE	Displacement maps can be used to obtain true geometric detail, but	Displacement maps can be used to obtain true geometric detail, but only the latest GPUs are able to rasterize them efﬁciently. Displaced geometry is also more difﬁcult to ray trace than ﬂat triangles.
-RECORD	para 13	e-mail: fslaine,tkarrasg@nvidia.com
+RECORD	para 13	e-mail: fslaine,<email>
 DEFINE	This technical report is revised and extended from ”Efﬁcient Sparse Voxel	This technical report is revised and extended from ”Efﬁcient Sparse Voxel Octrees” published in the proceedings of I3D 2010 [Laine and Karras 2010].
 RECORD	para 15	NVIDIA Technical Report NVR-2010-001, February 2010. c NVIDIA Corporation. All rights reserved.
 RECORD	Amanatides and Woo [1987] were the ﬁrst to present the regular	Amanatides and Woo [1987] were the ﬁrst to present the regular grid traversal algorithm that is the basis of most derivative work, including ours. The idea is to compute the t values of the next subdivision planes along each axis and choose the smallest one in every iteration to determine the direction for the next step.

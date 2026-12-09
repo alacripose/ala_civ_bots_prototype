@@ -108,43 +108,6 @@ public final class Talk {
 		return new Line(verb, utility, realizer.sentence(), realizer.unsayable());
 	}
 
-	/**
-	 * What a being says when it takes work on. The number and the thing are its own reading of what it
-	 * owes; the words are the corpus's. Empty when the corpus cannot say it, which leaves the being
-	 * quiet rather than inventing a phrase.
-	 */
-	public static String owing(int count, String words) {
-		Realizer realizer = new Realizer()
-				.word("i")
-				.word("will", "shall")
-				.word("bring", "get", "have")
-				.value(count)
-				.value(words);
-		return realizer.sayable() ? realizer.sentence() : "";
-	}
-
-	/** The question a being asks when a request named a thing but not how many of it. */
-	public static String askHowMany(String words) {
-		Realizer realizer = new Realizer().word("how").word("many");
-		if (words != null && !words.isBlank()) {
-			realizer.value(words);
-		}
-		return realizer.sayable() ? realizer.question() : "";
-	}
-
-	/** The question a being asks when it cannot tell what it is being asked for at all. */
-	public static String askWhat() {
-		Realizer realizer = new Realizer()
-				.word("what")
-				.word("do", "would")
-				.word("you")
-				.word("want", "ask")
-				.word("me")
-				.word("to")
-				.word("bring", "get");
-		return realizer.sayable() ? realizer.question() : "";
-	}
-
 	/** Highest weight first; ties by verb, so the same situation composes the same order. */
 	public static List<Line> ordered(List<Line> candidates) {
 		return candidates.stream()

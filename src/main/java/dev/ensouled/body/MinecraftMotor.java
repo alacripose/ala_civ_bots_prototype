@@ -86,6 +86,8 @@ public final class MinecraftMotor implements Motor {
 			step = pollCollect(collect);
 		} else if (active instanceof MotorCommand.Eat eat) {
 			step = pollEat(eat);
+		} else if (active instanceof MotorCommand.Craft craft) {
+			step = pollCraft(craft);
 		} else if (active instanceof MotorCommand.MoveAwayFrom away) {
 			step = pollAway(away);
 		} else if (active instanceof MotorCommand.Wait wait) {
@@ -230,6 +232,17 @@ public final class MinecraftMotor implements Motor {
 		facts.put("food_after", Integer.toString(body.getFood()));
 		facts.put("item_consumed", eat.itemId());
 		return MotorResult.success("ate", "consumed " + eat.itemId(), facts);
+	}
+
+	/** The recipe graph decides the output; the body's own inventory supplies and receives it. */
+	private MotorResult pollCraft(MotorCommand.Craft craft) {
+		return CraftingExecutor.craft(body.getWorld(), craft.recipeId(), body::countItem,
+				body::consumeItem, stack -> {
+					ItemStack remainder = body.insertStack(stack);
+					if (!remainder.isEmpty()) {
+						body.dropStack(remainder);
+					}
+				});
 	}
 
 	private MotorResult pollAway(MotorCommand.MoveAwayFrom away) {

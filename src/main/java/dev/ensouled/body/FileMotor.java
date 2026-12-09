@@ -5,10 +5,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import dev.ensouled.core.DecisionRef;
 import dev.ensouled.core.Motor;
 import dev.ensouled.core.MotorCommand;
 import dev.ensouled.core.MotorResult;
 import dev.ensouled.core.MotorStatus;
+import dev.ensouled.core.TrainingLedger;
 import dev.ensouled.core.Vec3i;
 import dev.ensouled.domain.WorldState;
 
@@ -38,13 +40,16 @@ public final class FileMotor implements Motor {
 
 	private final Path commands;
 	private final Path results;
+	private final ServerPlayerEntity player;
 	private MotorCommand active;
 	private String activeId;
+	private DecisionRef decision;
 	private int elapsed;
 	private MotorResult last = MotorResult.cancelled("idle");
 	private boolean writeFailed;
 
 	public FileMotor(ServerPlayerEntity player) {
+		this.player = player;
 		String name = player.getGameProfile().getName();
 		Path directory = directoryFor(player);
 		this.commands = directory.resolve(name + ".commands.jsonl");
@@ -83,6 +88,11 @@ public final class FileMotor implements Motor {
 	}
 
 	@Override
+	public void bindDecision(DecisionRef decision) {
+		this.decision = decision;
+	}
+
+	@Override
 	public void start(MotorCommand command) {
 		if (active != null) {
 			throw new IllegalStateException("motor already executing " + active.describe());
@@ -91,10 +101,30 @@ public final class FileMotor implements Motor {
 		activeId = "motor:" + UUID.randomUUID();
 		elapsed = 0;
 		writeFailed = false;
+		if (command instanceof MotorCommand.Craft craft) {
+			// The recipe is resolved against the server-authoritative player inventory. An external
+			// client has no crafting screen bridge yet; the body still performs the game's recipe
+			// rules and the mind verifies the inventory delta rather than a client acknowledgement.
+			last = CraftingExecutor.craft(player.getWorld(), craft.recipeId(), this::countItem,
+					this::consumeItem, stack -> player.getInventory().offerOrDrop(stack));
+			active = null;
+			activeId = null;
+			return;
+		}
 		JsonObject row = new JsonObject();
 		row.addProperty("id", activeId);
 		row.addProperty("kind", kindOf(command));
 		row.addProperty("timeoutTicks", command.timeoutTicks());
+		// The exact decision that authorised this frame travels with it. The Node body finds that
+		// standing package by id instead of attaching whichever decision was newest when it polled.
+		if (decision != null && decision.named()) {
+			row.addProperty("decision", decision.decisionId());
+			row.addProperty("skill", decision.skillId());
+			row.addProperty("verb", decision.verb());
+			row.addProperty("verb_basis", decision.verbBasis());
+			row.addProperty("token", decision.token());
+			row.addProperty("establishment", decision.establishment());
+		}
 		if (command instanceof MotorCommand.MoveTo move) {
 			row.add("target", vec(move.target()));
 			row.addProperty("radius", move.radius());
@@ -138,6 +168,9 @@ public final class FileMotor implements Motor {
 		}
 		JsonObject row = findResult();
 		if (row != null) {
+			// The client's own result is training evidence for the skill→verb mapping. It does not
+			// replace the postcondition check the skill routine performs against the server view.
+			TrainingLedger.clientResult(player.getGameProfile().getName(), row);
 			last = parse(row);
 			active = null;
 			activeId = null;
@@ -268,6 +301,9 @@ public final class FileMotor implements Motor {
 		if (command instanceof MotorCommand.Eat) {
 			return "Eat";
 		}
+		if (command instanceof MotorCommand.Craft) {
+			return "Craft";
+		}
 		if (command instanceof MotorCommand.MoveAwayFrom) {
 			return "MoveAwayFrom";
 		}
@@ -275,5 +311,35 @@ public final class FileMotor implements Motor {
 			return "Wait";
 		}
 		return "Unknown";
+	}
+
+	private int countItem(String itemId) {
+		int total = 0;
+		for (int i = 0; i < player.getInventory().size(); i++) {
+			var stack = player.getInventory().getStack(i);
+			if (!stack.isEmpty() && net.minecraft.registry.Registries.ITEM.getId(stack.getItem())
+					.toString().equals(itemId)) {
+				total += stack.getCount();
+			}
+		}
+		return total;
+	}
+
+	private boolean consumeItem(String itemId, int count) {
+		if (countItem(itemId) < count) {
+			return false;
+		}
+		int remaining = count;
+		for (int i = 0; i < player.getInventory().size() && remaining > 0; i++) {
+			var stack = player.getInventory().getStack(i);
+			if (stack.isEmpty() || !net.minecraft.registry.Registries.ITEM.getId(stack.getItem())
+					.toString().equals(itemId)) {
+				continue;
+			}
+			int taken = Math.min(remaining, stack.getCount());
+			stack.decrement(taken);
+			remaining -= taken;
+		}
+		return remaining == 0;
 	}
 }

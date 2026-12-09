@@ -1,5 +1,6 @@
 package dev.ensouled.mind;
 
+import dev.ensouled.core.DecisionRef;
 import dev.ensouled.core.Motor;
 import dev.ensouled.core.MotorCommand;
 import dev.ensouled.core.MotorResult;
@@ -27,6 +28,13 @@ public final class BodyMotorProxy implements Motor {
 
 	public boolean attached() {
 		return delegate != null;
+	}
+
+	@Override
+	public void bindDecision(DecisionRef decision) {
+		if (delegate != null) {
+			delegate.bindDecision(decision);
+		}
 	}
 
 	@Override

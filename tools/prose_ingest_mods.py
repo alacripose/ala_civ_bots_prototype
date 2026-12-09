@@ -20,8 +20,10 @@ Every file under `src/test` is skipped: test fixtures are not the world's voice.
 A root contributes its subdirectories *and* the prose files sitting directly in it, so
 `--root docs` reads this project's own documents. `--file` adds a file that lives outside any
 root (a design document, an addendum): the world's design record is then attested the same way a
-mod's README is, instead of being quoted into the vocabulary by hand. The report lists every prose
-file each source contributed, so "did this document make it in?" is answered from the report.
+mod's README is, instead of being quoted into the vocabulary by hand. `--manifest` names the
+exact files to read, one path per line, when walking a large tree is the expensive part; paths may
+be absolute or relative to the one root. Either way the report lists every prose file each source
+contributed, so "did this document make it in?" is answered from the report.
 
 Output is a TSV of `word<TAB>count` plus a JSON report of where the words came from, so a merge
 into the compiled lexicon can be checked per mod instead of trusted as a blob. Words are counted
@@ -150,14 +152,75 @@ def read_unit(source: pathlib.Path, excludes: tuple[str, ...] = ()
     return words, files, documents
 
 
+def read_manifest(paths: list[pathlib.Path], root: pathlib.Path
+                  ) -> tuple[collections.Counter, dict, list[str]]:
+    """The Markdown prose of an explicit file list, named relative to its root."""
+    words: collections.Counter[str] = collections.Counter()
+    files = {"markdown": 0}
+    documents: list[str] = []
+    for path in paths:
+        relative = path.relative_to(root).as_posix()
+        if path.suffix.lower() != ".md":
+            continue
+        files["markdown"] += 1
+        documents.append(relative)
+        words.update(WORD.findall(path.read_text(encoding="utf-8", errors="replace").lower()))
+    return words, files, documents
+
+
+def manifest_paths(manifest: pathlib.Path, root: pathlib.Path) -> list[pathlib.Path]:
+    """The exact files a manifest names, all required to live under the one root."""
+    root = root.resolve()
+    paths: list[pathlib.Path] = []
+    for number, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
+        raw = line.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        path = pathlib.Path(raw)
+        if not path.is_absolute():
+            path = root / path
+        path = path.resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"{manifest}:{number}: no such file {path}")
+        try:
+            path.relative_to(root)
+        except ValueError as error:
+            raise ValueError(f"{manifest}:{number}: {path} is outside {root}") from error
+        paths.append(path)
+    return paths
+
+
 def ingest(roots: list[pathlib.Path], extra_files: list[pathlib.Path],
-           excludes: tuple[str, ...] = ()) -> tuple[collections.Counter, dict]:
+           excludes: tuple[str, ...] = (), manifest: pathlib.Path | None = None
+           ) -> tuple[collections.Counter, dict]:
     """Every root's prose, merged. A second root is a second corpus (a PDF staging dir, say)."""
     words: collections.Counter[str] = collections.Counter()
     report = {"roots": [str(root) for root in roots], "mods": {}, "skipped": [],
               "documents": {}}
     if len(roots) == 1:
         report["root"] = str(roots[0])
+    if manifest is not None:
+        root = roots[0].resolve()
+        report["manifest"] = str(manifest)
+        groups: dict[str, list[pathlib.Path]] = {}
+        for path in manifest_paths(manifest, root):
+            relative = path.relative_to(root).as_posix()
+            label = relative.split("/", 1)[0] if "/" in relative else relative
+            groups.setdefault(label, []).append(path)
+        for label, paths in sorted(groups.items()):
+            mod_words, files, documents = read_manifest(paths, root)
+            if not mod_words:
+                report["skipped"].append(label)
+                continue
+            words.update(mod_words)
+            report["mods"][label] = {
+                "files": files,
+                "words": len(mod_words),
+                "tokens": sum(mod_words.values()),
+                "top": [word for word, _ in mod_words.most_common(12)],
+            }
+            report["documents"][label] = documents
+        return words, report
     for index, root in enumerate(roots):
         sources: list[pathlib.Path] = [p for p in sorted(root.iterdir())
                                        if (p.is_dir() or p.suffix.lower() in PROSE_SUFFIXES)
@@ -194,6 +257,9 @@ def main(argv: list[str]) -> int:
                         help="file name or glob to skip (a data dump with its own reader)")
     parser.add_argument("--file", type=pathlib.Path, action="append", default=[],
                         help="a prose file outside the root, e.g. a design document")
+    parser.add_argument("--manifest", type=pathlib.Path, default=None,
+                        help="read only the Markdown files this manifest names, one path per "
+                             "line; requires exactly one --root")
     parser.add_argument("--out", type=pathlib.Path, required=True)
     parser.add_argument("--report", type=pathlib.Path, default=None)
     args = parser.parse_args(argv)
@@ -206,14 +272,22 @@ def main(argv: list[str]) -> int:
         if not extra.is_file():
             print(f"prose_ingest_mods: no such file {extra}", file=sys.stderr)
             return 1
-    words, report = ingest(args.root, args.file, tuple(args.exclude))
+    if args.manifest and (len(args.root) != 1 or args.file):
+        print("prose_ingest_mods: --manifest requires exactly one --root and no --file",
+              file=sys.stderr)
+        return 1
+    try:
+        words, report = ingest(args.root, args.file, tuple(args.exclude), args.manifest)
+    except (OSError, ValueError) as error:
+        print(f"prose_ingest_mods: {error}", file=sys.stderr)
+        return 1
     if not words:
         print(f"prose_ingest_mods: no prose found under {args.root}", file=sys.stderr)
         return 1
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8", newline="\n") as handle:
-        handle.write("# Mod-source words, compiled by tools/prose_ingest_mods.py — do not hand-edit.\n")
+        handle.write("# Prose-source words, compiled by tools/prose_ingest_mods.py — do not hand-edit.\n")
         for root in args.root:
             handle.write(f"# source: {root}\n")
         for extra in args.file:

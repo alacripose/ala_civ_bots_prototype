@@ -1,6 +1,6 @@
 # Upstream alignment: how `secure-shell` upgrades formats, and where it already went wrong
 
-Source, walked rather than quoted: `C:\Users\ala\Documents\secure-shell` —
+Source, walked rather than quoted: `<home>\Documents\secure-shell` —
 `docs/DECISIONS.md`, `docs/FORMAT-SOURCES-AUDIT.md`, `docs/PROOF-OF-WORK.md`, `docs/LEDGER.md`,
 `docs/MOTION.md`, `docs/SELECTIONS.md`, `AGENTS.md`.
 

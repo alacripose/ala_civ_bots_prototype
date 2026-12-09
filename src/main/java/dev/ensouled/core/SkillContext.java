@@ -19,6 +19,10 @@ public final class SkillContext {
 
 		/** A verified container movement, recorded once per transfer id and operation. */
 		void recordContainerMove(String transferId, Vec3i where, String operation, String itemId, int count);
+
+		/** A craft this body actually performed: the recipe becomes part of its learned memory. */
+		default void learnedRecipe(CraftProposal proposal) {
+		}
 	}
 
 	private final WorldView view;
@@ -138,5 +142,10 @@ public final class SkillContext {
 	public void recordContainerMove(String transferId, Vec3i where, String operation, String itemId,
 			int count) {
 		listener.recordContainerMove(transferId, where, operation, itemId, count);
+	}
+
+	/** Record a recipe only after the routine has verified the inventory and output delta. */
+	public void learnedRecipe(CraftProposal proposal) {
+		listener.learnedRecipe(proposal);
 	}
 }

@@ -136,6 +136,7 @@ public final class NetworkPlayerBodyAdapter implements BodyAdapter {
 		private int itemBefore;
 		private int foodBefore;
 		private boolean actioned;
+		private MotorResult craftResult = MotorResult.cancelled("idle");
 
 		ClientInputMotor(ServerPlayerEntity player) {
 			this.player = player;
@@ -144,6 +145,17 @@ public final class NetworkPlayerBodyAdapter implements BodyAdapter {
 		@Override
 		public void start(MotorCommand command) {
 			if (this.command != null) {
+				return;
+			}
+			if (command instanceof MotorCommand.Craft craft) {
+				// Crafting is resolved against the server-authoritative player inventory through the
+				// world's recipe graph; no client screen is opened and no item is injected.
+				this.command = command;
+				this.ticks = 0;
+				this.started = true;
+				this.craftResult = CraftingExecutor.craft(player.getWorld(), craft.recipeId(),
+						this::countItem, this::consumeItem,
+						stack -> player.getInventory().offerOrDrop(stack));
 				return;
 			}
 			if (ControlRelay.open(player, command.getClass().getSimpleName()) == null) {
@@ -161,6 +173,11 @@ public final class NetworkPlayerBodyAdapter implements BodyAdapter {
 				return MotorResult.cancelled("idle");
 			}
 			ticks++;
+			if (command instanceof MotorCommand.Craft) {
+				MotorResult result = craftResult;
+				command = null;
+				return result;
+			}
 			if (command instanceof MotorCommand.MoveTo move) {
 				return pollMove(move);
 			}
@@ -431,6 +448,34 @@ public final class NetworkPlayerBodyAdapter implements BodyAdapter {
 				}
 			}
 			return -1;
+		}
+
+		private int countItem(String itemId) {
+			int total = 0;
+			for (int i = 0; i < player.getInventory().size(); i++) {
+				var stack = player.getInventory().getStack(i);
+				if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).toString().equals(itemId)) {
+					total += stack.getCount();
+				}
+			}
+			return total;
+		}
+
+		private boolean consumeItem(String itemId, int count) {
+			if (countItem(itemId) < count) {
+				return false;
+			}
+			int remaining = count;
+			for (int i = 0; i < player.getInventory().size() && remaining > 0; i++) {
+				var stack = player.getInventory().getStack(i);
+				if (stack.isEmpty() || !Registries.ITEM.getId(stack.getItem()).toString().equals(itemId)) {
+					continue;
+				}
+				int taken = Math.min(remaining, stack.getCount());
+				stack.decrement(taken);
+				remaining -= taken;
+			}
+			return remaining == 0;
 		}
 
 		private MotorResult pollLook(MotorCommand.LookAt look) {

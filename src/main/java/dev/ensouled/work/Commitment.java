@@ -42,6 +42,11 @@ public record Commitment(String commitmentId, String worldId, String agentId, St
 				dueTick, runId, state, closedTick, closedWhy, stageOrdinal);
 	}
 
+	public Commitment withDeliverable(Deliverable next) {
+		return new Commitment(commitmentId, worldId, agentId, name, next, source, openedTick,
+				dueTick, runId, state, closedTick, closedWhy, stageReached);
+	}
+
 	public Commitment withRun(String id) {
 		return new Commitment(commitmentId, worldId, agentId, name, deliverable, source, openedTick,
 				dueTick, id, state, closedTick, closedWhy, stageReached);

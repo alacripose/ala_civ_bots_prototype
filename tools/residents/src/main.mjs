@@ -21,6 +21,7 @@ const args = parseArgs(process.argv.slice(2));
 const name = args.name ?? process.env.MC_USER ?? "Ash";
 const host = args.host ?? process.env.MC_HOST ?? "127.0.0.1";
 const port = Number(args.port ?? process.env.MC_PORT ?? 25565);
+const wishLine = args.wish ?? process.env.MC_WISH ?? "";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(HERE, "../../..");
 const MOTOR_DIR = path.join(PROJECT_ROOT, "run/world/ensouled/motor");
@@ -83,6 +84,33 @@ bot.once("spawn", () => {
 	decisions = new DecisionStream({ file: LEDGER_PATH, agent: name, log });
 	decisions.open();
 	startPolling();
+	if (args.scout) {
+		setTimeout(() => {
+			const data = mcDataFactory(bot.version);
+			const logs = bot.findBlocks({
+				matching: data.blocksByName.oak_log.id,
+				maxDistance: 24,
+				count: 8,
+			});
+			log("scout", `at ${fmt(bot.entity.position)} oak_logs=${JSON.stringify(logs)}`);
+			bot.quit("scout done");
+		}, 1500);
+	}
+	// The body can put a wish through its own player chat. This is the client's submission, not a
+	// server ledger call: the server's ordinary chat listener frames it and the wish desk offers it.
+	if (wishLine) {
+		setTimeout(() => {
+			try {
+				bot.chat(wishLine);
+				log("wish", wishLine);
+			} catch (error) {
+				log("wish", `failed: ${error.message}`);
+			}
+		}, 1200);
+		if (args["exit-after-wish"]) {
+			setTimeout(() => bot.quit("wish sent"), 3500);
+		}
+	}
 });
 
 bot.on("death", () => {
@@ -146,6 +174,21 @@ async function poll() {
 	processing = true;
 	observations?.startFrame(next);
 	log("frame", `${next.kind ?? "unknown"} ${next.id}`);
+	// The package API is the authority for the frame. A frame with no exact standing decision is
+	// not performed: running it and attaching the newest nearby package would make the record
+	// claim an authorisation the server did not give this action.
+	const gate = decisions?.forFrame(next);
+	if (!gate || !gate.ok) {
+		const result = failed(gate?.code ?? "axis_unavailable",
+			gate?.detail ?? "the body has no AXIS decision reader");
+		completed.add(next.id);
+		const training = trainingFacts(next, gate?.reading);
+		appendResult({ id: next.id, ...result, facts: { ...result.facts, ...training } });
+		observations?.finishFrame(next, result);
+		log("axis", `refused ${next.id}: ${result.code} ${result.detail}`);
+		processing = false;
+		return;
+	}
 	let result;
 	try {
 		result = await execute(next);
@@ -153,8 +196,10 @@ async function poll() {
 		result = failed("motor_exception", error.message);
 	}
 	completed.add(next.id);
-	const axis = decisions?.reading();
-	appendResult({ id: next.id, ...result, ...(axis ? { axis: named(axis) } : {}) });
+	const axis = gate.reading;
+	const training = trainingFacts(next, axis);
+	appendResult({ id: next.id, ...result, facts: { ...result.facts, ...training },
+		...(axis ? { axis: named(axis) } : {}), training });
 	observations?.finishFrame(next, result);
 	log("result", `${result.status} ${result.code ?? ""} ${result.detail ?? ""}`);
 	processing = false;
@@ -581,12 +626,32 @@ function named(axis) {
 		verb: axis.verb || verbs.verbFor(axis.skill),
 		verb_basis: axis.verb_basis || verbs.basis(axis.skill),
 		token: axis.token,
+		target: axis.target,
+		target_block: axis.target_block,
 		establishment: axis.establishment,
 		admitted: axis.admitted,
 		checked: axis.checked,
 		digest_ok: axis.digest_ok,
 		refusals: axis.refusals,
-		recording: "newest standing decision at frame dispatch",
+		recording: "exact standing decision named by the motor frame",
+	};
+}
+
+/** The training row the server will ingest: exact package, skill, corpus verb and client. */
+function trainingFacts(command, axis) {
+	const skill = axis?.skill || command.skill || "";
+	return {
+		client: name,
+		command: command.id,
+		decision: axis?.decision || command.decision || "",
+		skill,
+		verb: axis?.verb || command.verb || verbs.verbFor(skill),
+		verb_basis: axis?.verb_basis || command.verb_basis || verbs.basis(skill),
+		token: axis?.token || command.token || "",
+		target: axis?.target ?? command.target,
+		target_block: axis?.target_block || command.target_block || "",
+		target_contract: 1,
+		frame: command.id,
 	};
 }
 

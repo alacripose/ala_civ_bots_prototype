@@ -17,6 +17,7 @@ import dev.ensouled.core.MessageBus;
 import dev.ensouled.core.Speech;
 import dev.ensouled.core.SpeechInbox;
 import dev.ensouled.core.Vec3i;
+import dev.ensouled.core.Wishes;
 import dev.ensouled.EnsouledMod;
 import dev.ensouled.entity.FakePlayerBody;
 import dev.ensouled.net.SpeechRelay;
@@ -166,6 +167,8 @@ final class SpeechRoutes implements dev.ensouled.core.SocialSeam {
 					case AgentMessage.ACCEPT -> "accept " + message.count() + " " + item + " ("
 							+ message.subject() + ")";
 					case AgentMessage.DECLINE -> "decline " + item + " (" + message.reason() + ")";
+					case AgentMessage.RECIPE -> "recipe " + message.subject() + " -> "
+							+ message.count() + " " + item;
 					default -> message.speechAct();
 				};
 		minds.server().getPlayerManager().broadcast(Text.literal(line), false);
@@ -178,6 +181,8 @@ final class SpeechRoutes implements dev.ensouled.core.SocialSeam {
 			case AgentMessage.REQUEST -> "do you have " + message.count() + " " + item + "?";
 			case AgentMessage.ACCEPT -> "yes, " + message.count() + " " + item;
 			case AgentMessage.DECLINE -> "no, " + message.reason();
+			case AgentMessage.RECIPE -> "I made " + message.count() + " " + item + " from "
+					+ message.subject();
 			default -> message.speechAct();
 		};
 	}
@@ -201,6 +206,24 @@ final class SpeechRoutes implements dev.ensouled.core.SocialSeam {
 		// World time, not server-lifetime ticks: a mind's clock is the world's, and a line stamped on
 		// another base would look expired the moment it arrived.
 		long now = server.getOverworld().getTime();
+		// A client may put a wish through ordinary chat: `wish <resident> <text>`. This is the
+		// client's own submission, so the wish id it mints is the key the frame, training row and
+		// ticket all carry; it is not the operator command dressed up as chat.
+		String wishRequest = wishRequest(line);
+		if (wishRequest != null) {
+			int space = wishRequest.indexOf(' ');
+			if (space > 0) {
+				String target = wishRequest.substring(0, space).strip();
+				String wishText = wishRequest.substring(space + 1).strip();
+				Wishes.Wish wish = Wishes.wish(target, wishText, now);
+				if (wish != null) {
+					FrameLedger.recordWish(wish.id(), speakerName, wishText, now);
+					EnsouledMod.LOG.info("[ensouled] client wish {} from {} to {}: {}", wish.id(),
+							speakerName, target, wishText);
+					return;
+				}
+			}
+		}
 		// One id for one line, minted before any delivery decision, so every row about it shares it
 		// and an operator can ask for its trace. §47.4/§47.5: the transcript is the durable half.
 		String messageId = ChatTranscript.nextId(now);
@@ -249,6 +272,13 @@ final class SpeechRoutes implements dev.ensouled.core.SocialSeam {
 	}
 
 	/** Did this line use that being's name as a word, rather than as part of another word? */
+	/** `wish <resident> <text>` from a client's ordinary chat, or null for ordinary speech. */
+	private static String wishRequest(String line) {
+		String prefix = "wish ";
+		return line.regionMatches(true, 0, prefix, 0, prefix.length())
+				? line.substring(prefix.length()).strip() : null;
+	}
+
 	private static boolean mentions(String line, String name) {
 		for (String word : line.toLowerCase(java.util.Locale.ROOT).split("[^a-z0-9_]+")) {
 			if (word.equals(name.toLowerCase(java.util.Locale.ROOT))) {

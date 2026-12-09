@@ -1,5 +1,5 @@
 # Claim-shape cues, compiled by tools/prose_compile.py — do not hand-edit.
-# source: C:\Users\ala\Documents\agent_god_files\prose_logic
+# source: <home>\Documents\agent_god_files\prose_logic
 # verb<TAB>word<TAB>lift — how much more often this shape says the word than
 # the corpus overall. The frame parser scores a sentence against these, so no
 # word-to-shape table is written by hand anywhere in the code.

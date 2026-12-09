@@ -57,6 +57,16 @@ public final class MessageBus {
 	}
 
 	/** Oldest unexpired message waiting for this agent, or empty. */
+	/**
+	 * A peer states a recipe it performed. The sender is the witness in the message; the recipient
+	 * still has to perform the craft before the recipe is more than something it was told.
+	 */
+	public AgentMessage teach(String senderId, String recipientId, CraftProposal proposal, long tick) {
+		return send(senderId, recipientId, AgentMessage.RECIPE, proposal.outputId(),
+				proposal.outputCount(), proposal.recipeId(), proposal.encodeInputs(), tick,
+				DEFAULT_TTL_TICKS);
+	}
+
 	public Optional<AgentMessage> peek(String agentId, long now) {
 		Deque<AgentMessage> inbox = inboxes.get(agentId);
 		if (inbox == null) {

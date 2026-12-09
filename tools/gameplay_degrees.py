@@ -41,7 +41,7 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OPENLOCK = Path(r"C:\Users\ala\Documents\openlock")
+DEFAULT_OPENLOCK = Path(r"<home>\Documents\openlock")
 DOC_GLOB = "persistent_city_builder_tower_defense_design_analysis*.md"
 PHASE_HEADING = re.compile(r"^###\s+Phase\s+(\d+)\s+[—–-]\s+(.+?)\s*$")
 ROADMAP_HEADING = re.compile(r"^##\s+12\.\s+Development roadmap", re.IGNORECASE)

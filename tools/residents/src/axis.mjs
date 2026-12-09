@@ -107,6 +107,9 @@ export function readDecision(envelope, coverage) {
 		refusals.push("DigestMismatch");
 	}
 	const admitted = payload.admitted === true;
+	const point = payload.target && typeof payload.target === "object" ? payload.target : null;
+	const target = point && [point.x, point.y, point.z].every((value) => Number.isFinite(Number(value)))
+		? { x: Number(point.x), y: Number(point.y), z: Number(point.z) } : null;
 	return {
 		decision: envelope?.message_id ?? "",
 		tick: Number(payload.tick ?? 0),
@@ -114,6 +117,8 @@ export function readDecision(envelope, coverage) {
 		subject: String(payload.subject ?? ""),
 		verb: String(payload.verb ?? ""),
 		verb_basis: String(payload.verb_basis ?? ""),
+		target,
+		target_block: String(payload.target_block ?? ""),
 		token: String(payload.token ?? ""),
 		establishment: String(payload.establishment ?? ""),
 		admitted,
@@ -193,6 +198,7 @@ export class DecisionStream {
 		this.log = log;
 		this.coverage = null;
 		this.latest = null;
+		this.byId = new Map();
 		this.latestTicket = null;
 		this.seen = 0;
 		this.ticketsSeen = 0;
@@ -215,9 +221,11 @@ export class DecisionStream {
 			return;
 		}
 		this.fd = fs.openSync(this.file, "r");
-		// Start at the end: the frame being executed now is explained by the newest decision, and
-		// replaying 22k historical decisions would be a record, not a reading.
-		this.offset = fs.fstatSync(this.fd).size;
+		// Read a short tail, not the whole ledger: a command written just before this process
+		// started still needs the exact package that authorised it. The tail is bounded so a
+		// 70 MB history costs one small read, not a replay.
+		this.offset = Math.max(0, fs.fstatSync(this.fd).size - 2 * 1024 * 1024);
+		this.poll();
 	}
 
 	readVocabulary() {
@@ -321,11 +329,31 @@ export class DecisionStream {
 			return;
 		}
 		this.latest = reading;
+			const known = this.byId.get(reading.decision);
+			if (Array.isArray(known)) {
+				known.push(reading);
+			} else if (known) {
+				this.byId.set(reading.decision, [known, reading]);
+			} else {
+				this.byId.set(reading.decision, reading);
+			}
+			if (this.byId.size > 128) {
+				this.byId.delete(this.byId.keys().next().value);
+			}
 	}
 
 	/** The newest decision that stands over a frame, or null when none has been read. */
 	reading() {
 		return this.latest;
+	}
+
+	/**
+	 * The exact package a motor frame names, checked against the typed fields the frame carries.
+	 * A frame with no decision is refused; a frame whose package or fields disagree is refused by
+	 * name. `Cancel` is the one transport-level frame that can arrive without a decision.
+	 */
+	forFrame(command) {
+		return frameReading(command, this.byId);
 	}
 
 	/** The newest ticket that stands, or null when none has been read. */
@@ -349,6 +377,82 @@ export class DecisionStream {
 			this.fd = null;
 		}
 	}
+}
+
+/**
+ * The exact package a motor frame names, checked against the typed fields the frame carries.
+ * Exported separately so a probe can hold a package map to the same rule the live body uses.
+ */
+export function frameReading(command, byId) {
+	if (!command || command.kind === "Cancel") {
+		return { ok: true, reading: null, code: "cancel" };
+	}
+	const id = String(command.decision ?? "");
+	if (!id) {
+		return { ok: false, code: "decision_missing", reading: null,
+			detail: "the motor frame names no AXIS decision" };
+	}
+	const entry = byId?.get ? byId.get(id) : null;
+	const candidates = Array.isArray(entry) ? entry : entry ? [entry] : [];
+	if (!candidates.length) {
+		return { ok: false, code: "decision_unread", reading: null,
+			detail: `no standing AXIS package ${id} has been read` };
+	}
+	const matches = candidates.filter((reading) => {
+		const checks = [
+			["skill", command.skill, reading.skill],
+			["verb", command.verb, reading.verb],
+			["verb_basis", command.verb_basis, reading.verb_basis],
+			["token", command.token, reading.token],
+		];
+		for (const [field, carried, packaged] of checks) {
+			if (carried !== undefined && carried !== null && carried !== "" && carried !== packaged) {
+				return false;
+			}
+		}
+		if (command.target) {
+			if (!reading.target || !["x", "y", "z"].every((axis) => Number(command.target[axis]) === reading.target[axis])) {
+				return false;
+			}
+		}
+		if (command.target_block) {
+			if (!reading.target_block || command.target_block !== reading.target_block) {
+				return false;
+			}
+		}
+		return true;
+	});
+	if (matches.length) {
+		return { ok: true, reading: matches[0], code: "matched" };
+	}
+	// The id did not uniquely identify a package (historical rows hash the utterance alone).
+	// Refuse with the first candidate's concrete disagreement, never by guessing a match.
+	const reading = candidates[0];
+	const checks = [
+		["skill", command.skill, reading.skill],
+		["verb", command.verb, reading.verb],
+		["verb_basis", command.verb_basis, reading.verb_basis],
+		["token", command.token, reading.token],
+	];
+	for (const [field, carried, packaged] of checks) {
+		if (carried !== undefined && carried !== null && carried !== "" && carried !== packaged) {
+			return { ok: false, code: "decision_mismatch", reading,
+				detail: `frame ${field}="${carried}" but package says "${packaged}"` };
+		}
+	}
+	if (command.target) {
+		const same = reading.target && ["x", "y", "z"].every((axis) => Number(command.target[axis]) === reading.target[axis]);
+		if (!same) {
+			return { ok: false, code: "decision_mismatch", reading,
+				detail: `frame target=${JSON.stringify(command.target)} but package says ${JSON.stringify(reading.target)}` };
+		}
+	}
+	if (command.target_block && command.target_block !== reading.target_block) {
+		return { ok: false, code: "decision_mismatch", reading,
+			detail: `frame target_block="${command.target_block}" but package says "${reading.target_block}"` };
+	}
+	return { ok: false, code: "decision_mismatch", reading,
+		detail: `frame does not match any standing package ${id}` };
 }
 
 /** The ladders from an axis package, wherever the row carries the table. */

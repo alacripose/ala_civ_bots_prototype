@@ -1,5 +1,9 @@
 package dev.ensouled.core;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Locale;
 
 /**
@@ -100,6 +104,22 @@ public record Affect(Family family, String secondary, String tertiary, int radiu
 	public String describe() {
 		return tertiary + " (" + path() + ", " + color() + ", radius " + radius + "/" + EXTREME
 				+ ", drift " + drift + ", " + family.band() + ")";
+	}
+
+	/**
+	 * The stable digest of this wheel reading. An agent uses this, together with its own
+	 * profile identity, to choose its name from attested corpus words rather than accepting a
+	 * spawner-assigned name.
+	 */
+	public String digest() {
+		String canonical = family.name() + "|" + secondary + "|" + tertiary + "|" + radius + "|" + drift;
+		try {
+			byte[] hash = MessageDigest.getInstance("SHA-256")
+					.digest(canonical.getBytes(StandardCharsets.UTF_8));
+			return "sha256:" + HexFormat.of().formatHex(hash);
+		} catch (NoSuchAlgorithmException impossible) {
+			throw new IllegalStateException(impossible);
+		}
 	}
 
 	/**

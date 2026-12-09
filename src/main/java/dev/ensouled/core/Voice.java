@@ -1,27 +1,25 @@
 package dev.ensouled.core;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
- * What this being says out loud, and the one rule for choosing it: the line is a claim the corpus
- * states, selected from the claims this world has ingested, so nothing here is a sentence invented
- * for a situation and nothing here is a menu of speech acts.
+ * What this being says out loud, and the one rule for choosing it: a line is about the decision the
+ * body is actually carrying, named with the corpus verb the package carries, plus what the body can
+ * see in its own inventory. Nothing here searches the corpus for an unrelated sentence that happens
+ * to share a word with what was heard.
  *
- * <p>The heard line is the query. {@link ClaimCorpus} answers with the claims that share its rare
- * words, and the best one is spoken if {@link ProseLogic} still admits it. Silence is a result too:
- * a line the corpus has no claim about is recorded as such. {@link Speech} is the channel that
- * carries a chosen line; this is the being choosing it.
+ * <p>The package is the authority for the act. {@link DecisionRef} carries the exact skill, the
+ * induced verb and the gate token; {@link VerbLibrary} supplies the action phrase; {@link Realizer}
+ * supplies only attested words. A decision package the body cannot name is reported as unsayable
+ * instead of being replaced by prose this project invented.
  */
 public final class Voice {
 
-	/** Shortest gap between two spoken lines, so an answer is an answer and not a loop. */
 	public static final int MIN_SPEECH_INTERVAL_TICKS = 40;
-	/** How many ingested claims are read as candidates for one answer. */
-	public static final int MAX_REPLY_CANDIDATES = 8;
 
 	/** This tick, as far as choosing a sentence is concerned. */
-	public record Occasion(long tick, Affect affect, boolean resting, String intentionId) {
+	public record Occasion(long tick, Affect affect, boolean resting, String intentionId,
+			DecisionRef decision) {
 	}
 
 	private final AgentIdentity identity;
@@ -51,37 +49,91 @@ public final class Voice {
 	}
 
 	/**
-	 * Decide what, if anything, to say back. The being is not answering a keyword: it collects the
-	 * lines it could say from its own state and picks one, and keeping quiet is one of the picks.
+	 * Answer what was heard from the being's current decision, not from a bucket of corpus claims.
+	 * A person who asks what it is doing gets the act the package says it is doing; a body with no
+	 * active decision answers from what it holds.
 	 */
-	public void answer(Hearing.Heard heard, boolean requestJustRefused, WorldView view, Occasion occasion) {
+	public void answer(Hearing.Heard heard, boolean requestJustRefused, WorldView view,
+			Occasion occasion) {
 		if (occasion.tick() - lastSpokenTick < MIN_SPEECH_INTERVAL_TICKS) {
-			// One answer per breath: a person is not a stream of prompts, and a being that repeats
-			// itself every tick is not talking, it is looping.
+			// One answer per breath: a person is not a stream of prompts.
 			return;
 		}
-		// The whole ingested corpus is the candidate set. The heard line is the query: a claim earns
-		// its place by the rare words it shares with what was said, so there is no reply category to
-		// choose and nothing to fall back to when the being has no claim about the matter.
-		List<ClaimCorpus.Hit> hits = ClaimCorpus.corpus().relevant(heard.text(), MAX_REPLY_CANDIDATES);
-		if (hits.isEmpty()) {
-			ledger.note(occasion.tick(), identity.agentId(), "", EvidenceKind.SOCIAL, "", "kept_quiet",
-					"no ingested claim shares a word with \"" + heard.text() + "\"");
+		DecisionRef decision = occasion.decision();
+		String verb = decision == null ? "" : decision.verb();
+		String phrase = decision == null ? "" : VerbLibrary.corpus().phrase(decision.skillId());
+		Realizer sentence = new Realizer();
+		if (requestJustRefused) {
+			sentence.word("i").word("will").word("not");
+			if (!verb.isBlank()) {
+				sentence.word(verb);
+				sentence.value(restOf(phrase, verb));
+			}
+			sentence.word("that");
+		} else if (!verb.isBlank()) {
+			// The package's verb is the act. "I will harvest." is a claim about the decision, not a
+			// sentence chosen for its resemblance to the question.
+			sentence.word("i").word("will", "can").word(verb);
+			sentence.value(restOf(phrase, verb));
+		} else if (occasion.resting()) {
+			sentence.word("i").word("rest");
+		} else {
+			// No decision to report: state the inventory fact the body can actually verify.
+			String item = Realizer.worldName(primaryItem(view));
+			sentence.word("i").word("have", "hold").value(countItem(view, primaryItem(view)))
+					.value(Realizer.many(item, countItem(view, primaryItem(view))))
+					.word("and").value(view.needs().food()).word("food");
+		}
+		if (!sentence.sayable()) {
+			ledger.note(occasion.tick(), identity.agentId(), occasion.intentionId(),
+					EvidenceKind.SOCIAL, "", "unclassified_prose",
+					"the corpus cannot say " + sentence.unsayable() + " for "
+							+ (decision == null ? "this state" : decision.skillId()));
 			return;
 		}
-		ClaimCorpus.Hit hit = hits.get(0);
-		// The selected claim still passes the baseline: its verb, kind and modality are the
-		// corpus's, and a row the baseline cannot read is never spoken.
-		Optional<Claim> admitted = ProseLogic.baseline().classify(hit.claim().rule());
-		if (admitted.isEmpty()) {
-			ledger.note(occasion.tick(), identity.agentId(), "", EvidenceKind.SOCIAL, "", "unclassified_prose",
-					"the baseline does not accept the ingested claim \"" + hit.claim().rule() + "\"");
-			return;
+		String text = sentence.sentence();
+		ledger.note(occasion.tick(), identity.agentId(), occasion.intentionId(),
+				EvidenceKind.DECISION, "", "chose_package",
+				(decision == null ? "state" : decision.decisionId() + " skill=" + decision.skillId()
+						+ " token=\"" + decision.token() + "\"")
+						+ " verb=" + (verb.isBlank() ? "(state)" : verb)
+						+ " basis=" + (decision == null ? "state" : decision.verbBasis())
+						+ " for " + heard.speakerName());
+		say(text, occasion.tick());
+	}
+
+	private static String primaryItem(WorldView view) {
+		for (InventorySlot slot : view.inventory()) {
+			if (slot.count() > 0) {
+				return slot.itemId();
+			}
 		}
-		ledger.note(occasion.tick(), identity.agentId(), occasion.intentionId(), EvidenceKind.DECISION,
-				"", "chose_claim", admitted.get().describe() + " score=" + Math.round(hit.score() * 100)
-						+ "/100 overlap=" + hit.shared() + " of " + hits.size() + " ingested claim(s) for "
-						+ heard.speakerName() + " (affect " + occasion.affect().tertiary() + ")");
-		say(admitted.get().spoken(), occasion.tick());
+		return "nothing";
+	}
+
+	private static int countItem(WorldView view, String itemId) {
+		int total = 0;
+		for (InventorySlot slot : view.inventory()) {
+			if (itemId.equals(slot.itemId())) {
+				total += slot.count();
+			}
+		}
+		return total;
+	}
+
+	/** The object words after the verb, without duplicating the verb itself. */
+	private static String restOf(String phrase, String verb) {
+		if (phrase == null || phrase.isBlank()) {
+			return "";
+		}
+		if (verb == null || verb.isBlank() || !phrase.startsWith(verb)) {
+			return phrase;
+		}
+		return phrase.substring(verb.length()).strip();
+	}
+
+	/** Kept for callers that still ask what a being could say. It never chooses for it. */
+	public static List<String> candidateKinds() {
+		return List.of("current_decision", "inventory_state", "rest_state");
 	}
 }

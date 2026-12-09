@@ -18,3 +18,7 @@ tools/botprofile/
 tools/headlessmc/
 tools/agent-client/node_modules/
 tools/residents/node_modules/
+
+# Build output, not content: the interpreter writes its bytecode cache.
+__pycache__/
+*.pyc

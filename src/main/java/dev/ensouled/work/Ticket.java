@@ -50,6 +50,16 @@ public record Ticket(String ticketId, String commitmentId, String worldId, Strin
 		return state == State.OPEN;
 	}
 
+	/**
+	 * The wish this ticket was opened for, taken from the purpose's {@code wish:} prefix. The wish id
+	 * is the one key the command, the frame and the training row all carry, so a reader resolves the
+	 * ticket's own frame by this value rather than by recency.
+	 */
+	public String wishId() {
+		return purpose != null && purpose.startsWith("wish:")
+				? purpose.substring("wish:".length()) : "";
+	}
+
 	/** A declared cell budget is a bound, not a suggestion: spent is spent. */
 	public boolean cellAvailable() {
 		return open() && usedCells < declaredCells;
@@ -64,6 +74,14 @@ public record Ticket(String ticketId, String commitmentId, String worldId, Strin
 		return new Ticket(ticketId, commitmentId, worldId, agentId, presenter, purpose, verb,
 				verbBasis, declaredCells, usedCells + 1, openedTick, closesTick, state, closedTick,
 				closedWhy, witness, List.copyOf(rows));
+	}
+
+	/** A ticket keeps its spend and evidence when the learned vocabulary for its step changes. */
+	public Ticket withVocabulary(String nextVerb, String nextBasis) {
+		return new Ticket(ticketId, commitmentId, worldId, agentId, presenter, purpose,
+				nextVerb == null || nextVerb.isBlank() ? verb : nextVerb,
+				nextBasis == null || nextBasis.isBlank() ? verbBasis : nextBasis, declaredCells,
+				usedCells, openedTick, closesTick, state, closedTick, closedWhy, witness, evidence);
 	}
 
 	public Ticket closed(State next, long tick, String why, String witness) {
@@ -105,6 +123,7 @@ public record Ticket(String ticketId, String commitmentId, String worldId, Strin
 		payload.addProperty("agent", agentId);
 		payload.addProperty("presenter", presenter);
 		payload.addProperty("purpose", purpose);
+		payload.addProperty("wish", wishId());
 		payload.addProperty("verb", verb);
 		payload.addProperty("verb_basis", verbBasis);
 		payload.add("cells", cells);

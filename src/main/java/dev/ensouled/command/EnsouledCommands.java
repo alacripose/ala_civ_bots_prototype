@@ -23,6 +23,7 @@ import dev.ensouled.harness.HarnessControl;
 import dev.ensouled.interact.ChestInteraction;
 import dev.ensouled.mind.AgentManager;
 import dev.ensouled.mind.AgentRecord;
+import dev.ensouled.mind.Autopopulation;
 import dev.ensouled.persist.AgentContinuity;
 import dev.ensouled.persist.MindJournal;
 import dev.ensouled.persist.MindStorage;
@@ -78,6 +79,65 @@ public final class EnsouledCommands {
 								.requires(EnsouledCommands::operator)
 								.then(CommandManager.argument("name", StringArgumentType.word())
 										.executes(EnsouledCommands::spawnPlayer)))
+						// One-time population at the caller's position, independent of any saved plan.
+						.then(CommandManager.literal("autospawn")
+								.requires(EnsouledCommands::operator)
+								.then(CommandManager.argument("count",
+										IntegerArgumentType.integer(1, Autopopulation.MAX_GROUP_SIZE))
+										.executes(EnsouledCommands::autospawn)))
+						// Restore the last saved population, or apply a named size preset.
+						.then(CommandManager.literal("autopopulate")
+								.requires(EnsouledCommands::operator)
+								.executes(context -> autopopulate(context, ""))
+								.then(CommandManager.argument("preset", StringArgumentType.word())
+										.executes(context -> autopopulate(context,
+												StringArgumentType.getString(context, "preset")))))
+						// The durable population plan: save, inspect, enable automatic restoration,
+						// size presets, and bounded groups under v9's region/map-area hierarchy.
+						.then(CommandManager.literal("autopopulation")
+								.requires(EnsouledCommands::operator)
+								.then(CommandManager.literal("save")
+										.executes(EnsouledCommands::savePopulation))
+								.then(CommandManager.literal("status")
+										.executes(EnsouledCommands::populationStatus))
+								.then(CommandManager.literal("on")
+										.executes(context -> autoPopulation(context, true)))
+								.then(CommandManager.literal("off")
+										.executes(context -> autoPopulation(context, false)))
+								.then(CommandManager.literal("auto")
+										.then(CommandManager.literal("on")
+												.executes(context -> autoPopulation(context, true)))
+										.then(CommandManager.literal("off")
+												.executes(context -> autoPopulation(context, false)))
+										.then(CommandManager.literal("status")
+												.executes(EnsouledCommands::populationStatus)))
+								.then(CommandManager.literal("preset")
+										.then(CommandManager.literal("set")
+												.then(CommandManager.argument("name", StringArgumentType.word())
+														.then(CommandManager.argument("count",
+																IntegerArgumentType.integer(1, Autopopulation.MAX_GROUP_SIZE))
+																.executes(EnsouledCommands::setPreset))))
+										.then(CommandManager.argument("name", StringArgumentType.word())
+												.then(CommandManager.argument("count",
+														IntegerArgumentType.integer(1, Autopopulation.MAX_GROUP_SIZE))
+														.executes(EnsouledCommands::setPreset)))
+										.then(CommandManager.literal("list")
+												.executes(EnsouledCommands::listPresets)))
+								.then(CommandManager.literal("region")
+										.then(CommandManager.argument("name", StringArgumentType.word())
+												.then(CommandManager.argument("min",
+														IntegerArgumentType.integer(0, Autopopulation.MAX_GROUP_SIZE))
+														.then(CommandManager.argument("max",
+																IntegerArgumentType.integer(0, Autopopulation.MAX_GROUP_SIZE))
+																.executes(EnsouledCommands::setRegion)))))
+								.then(CommandManager.literal("area")
+										.then(CommandManager.argument("region", StringArgumentType.word())
+												.then(CommandManager.argument("name", StringArgumentType.word())
+														.then(CommandManager.argument("min",
+																IntegerArgumentType.integer(0, Autopopulation.MAX_GROUP_SIZE))
+																.then(CommandManager.argument("max",
+																		IntegerArgumentType.integer(0, Autopopulation.MAX_GROUP_SIZE))
+																		.executes(EnsouledCommands::setArea)))))))
 						.then(CommandManager.literal("list")
 								.requires(EnsouledCommands::operator)
 								.executes(EnsouledCommands::list))
@@ -164,10 +224,16 @@ public final class EnsouledCommands {
 	}
 
 	private static int residents(CommandContext<ServerCommandSource> context) {
-		StringBuilder sb = new StringBuilder("residents (names come from the prose corpus, not a list here):\n");
-		for (dev.ensouled.core.ResidentNames.Resident resident
-				: dev.ensouled.core.ResidentNames.defaults()) {
-			sb.append("  ").append(resident).append('\n');
+		List<dev.ensouled.core.ResidentNames.Resident> residents =
+				dev.ensouled.core.ResidentNames.defaults();
+		StringBuilder sb = new StringBuilder("residents (").append(residents.size())
+				.append(" corpus-attested names; each being chooses its own by wheel digest):\n");
+		int shown = Math.min(40, residents.size());
+		for (int i = 0; i < shown; i++) {
+			sb.append("  ").append(residents.get(i)).append('\n');
+		}
+		if (residents.size() > shown) {
+			sb.append("  ... ").append(residents.size() - shown).append(" more\n");
 		}
 		String text = sb.toString();
 		context.getSource().sendFeedback(() -> Text.literal(text), false);
@@ -220,7 +286,7 @@ public final class EnsouledCommands {
 		Wishes.Wish wish = Wishes.wish(name, text, tick);
 		if (wish == null) {
 			context.getSource().sendError(Text.literal("No wish was put to " + name
-					+ ": the words were empty, or one was put to it a moment ago."
+					+ ": the words were empty, or its wish queue is full."
 					+ " A wish is a toast on its own stream; it answers in its own words or refuses."));
 			return 0;
 		}
@@ -236,7 +302,7 @@ public final class EnsouledCommands {
 		// A wish is an utterance put to a being, so it is read like any other: the frame records what
 		// the operator actually asked, before the being can answer it. It is the second live caller of
 		// the parser (chat is the first) and the only one an operator controls the wording of.
-		FrameLedger.record("wish", context.getSource().getName(), text, tick);
+		FrameLedger.recordWish(wish.id(), context.getSource().getName(), text, tick);
 		// The wish is only the asking. Whether a run exists is the being's answer: when it takes the
 		// work up, the ledger opens the run at the first stage (§A4.1) and advances it as what it owes
 		// comes in. Opening one here would record a run for a wish nobody accepted.
@@ -617,6 +683,160 @@ public final class EnsouledCommands {
 		return 1;
 	}
 
+	private static int autospawn(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		ServerCommandSource source = context.getSource();
+		Vec3d at = source.getPosition();
+		int count = IntegerArgumentType.getInteger(context, "count");
+		Autopopulation.Action action = population.autospawn(source.getWorld(),
+				new Vec3i(MathHelper.floor(at.x), MathHelper.floor(at.y), MathHelper.floor(at.z)), count);
+		source.sendFeedback(() -> Text.literal(action.message()), false);
+		return action.ok() ? 1 : 0;
+	}
+
+	private static int autopopulate(CommandContext<ServerCommandSource> context, String preset) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		ServerCommandSource source = context.getSource();
+		Vec3d at = source.getPosition();
+		Autopopulation.Action action = population.autopopulate(source.getWorld(),
+				new Vec3i(MathHelper.floor(at.x), MathHelper.floor(at.y), MathHelper.floor(at.z)), preset);
+		source.sendFeedback(() -> Text.literal(action.message()), false);
+		return action.ok() ? 1 : 0;
+	}
+
+	private static int savePopulation(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		if (!population.save()) {
+			context.getSource().sendError(Text.literal(
+					"Autopopulation refused to save; its store is unreadable or not writable"));
+			return 0;
+		}
+		context.getSource().sendFeedback(() -> Text.literal(
+				"Saved autopopulation: " + population.presets().size() + " preset(s)"), false);
+		return 1;
+	}
+
+	private static int autoPopulation(CommandContext<ServerCommandSource> context, boolean enabled) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		if (!population.setAutomatic(enabled)) {
+			context.getSource().sendError(Text.literal("Autopopulation store is unreadable"));
+			return 0;
+		}
+		Autopopulation.Action action = enabled ? population.reconcile() : new Autopopulation.Action(true, "");
+		boolean saved = population.save();
+		String text = "Autopopulation automatic " + (enabled ? "ON" : "OFF")
+				+ (action.message().isBlank() ? "" : "; " + action.message())
+				+ (saved ? "" : "; the plan could not be saved");
+		context.getSource().sendFeedback(() -> Text.literal(text), false);
+		return saved && action.ok() ? 1 : 0;
+	}
+
+	private static int populationStatus(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		String text = population.describe();
+		context.getSource().sendFeedback(() -> Text.literal(text), false);
+		return 1;
+	}
+
+	private static int setPreset(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		String name = StringArgumentType.getString(context, "name");
+		int count = IntegerArgumentType.getInteger(context, "count");
+		if (!population.setPreset(name, count)) {
+			context.getSource().sendError(Text.literal("Preset needs a name and a count in 1.."
+					+ Autopopulation.MAX_GROUP_SIZE));
+			return 0;
+		}
+		population.save();
+		context.getSource().sendFeedback(() -> Text.literal(
+				"Autopopulation preset " + name.toLowerCase(java.util.Locale.ROOT) + " = " + count), false);
+		return 1;
+	}
+
+	private static int listPresets(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		StringBuilder sb = new StringBuilder("Autopopulation presets: ");
+		population.presets().forEach((name, count) -> sb.append(name).append('=').append(count).append(' '));
+		String text = sb.toString();
+		context.getSource().sendFeedback(() -> Text.literal(text), false);
+		return 1;
+	}
+
+	private static int setRegion(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		String name = StringArgumentType.getString(context, "name");
+		int min = IntegerArgumentType.getInteger(context, "min");
+		int max = IntegerArgumentType.getInteger(context, "max");
+		if (!population.setRegion(name, min, max)) {
+			context.getSource().sendError(Text.literal(
+					"Region needs a name and 0 <= min <= max <= " + Autopopulation.MAX_GROUP_SIZE));
+			return 0;
+		}
+		population.save();
+		context.getSource().sendFeedback(() -> Text.literal(
+				"Autopopulation region " + name.toLowerCase(java.util.Locale.ROOT) + " min=" + min
+						+ " max=" + max), false);
+		return 1;
+	}
+
+	private static int setArea(CommandContext<ServerCommandSource> context) {
+		Autopopulation population = population(context);
+		if (population == null) {
+			return 0;
+		}
+		String region = StringArgumentType.getString(context, "region");
+		String name = StringArgumentType.getString(context, "name");
+		int min = IntegerArgumentType.getInteger(context, "min");
+		int max = IntegerArgumentType.getInteger(context, "max");
+		ServerCommandSource source = context.getSource();
+		Vec3d at = source.getPosition();
+		Vec3i anchor = new Vec3i(MathHelper.floor(at.x), MathHelper.floor(at.y), MathHelper.floor(at.z));
+		String dimension = source.getWorld().getRegistryKey().getValue().toString();
+		if (!population.setArea(region, name, min, max, dimension, anchor)) {
+			context.getSource().sendError(Text.literal("Map area needs an existing region " + region
+					+ " and 0 <= min <= max <= " + Autopopulation.MAX_GROUP_SIZE));
+			return 0;
+		}
+		population.save();
+		context.getSource().sendFeedback(() -> Text.literal("Autopopulation map area "
+				+ region.toLowerCase(java.util.Locale.ROOT) + "/" + name.toLowerCase(java.util.Locale.ROOT)
+				+ " min=" + min + " max=" + max + " anchored at " + anchor), false);
+		return 1;
+	}
+
+	private static Autopopulation population(CommandContext<ServerCommandSource> context) {
+		AgentManager manager = AgentManager.get();
+		if (manager == null || manager.population() == null) {
+			context.getSource().sendError(Text.literal("Autopopulation is not running"));
+			return null;
+		}
+		return manager.population();
+	}
+
 	private static int list(com.mojang.brigadier.context.CommandContext<ServerCommandSource> context) {
 		if (AgentManager.get() == null || AgentManager.get().records().isEmpty()) {
 			context.getSource().sendFeedback(() -> Text.literal("No ensouled beings"), false);
@@ -673,6 +893,16 @@ public final class EnsouledCommands {
 			for (String line : lineage.lines()) {
 				sb.append("    ").append(line).append('\n');
 			}
+		}
+		// Recipes are learned facts, not a menu: each row names where the body saw the recipe and
+		// how many times it has actually made it.
+		if (!mind.ledger().recipes().isEmpty()) {
+			sb.append("  recipes:");
+			mind.ledger().recipes().values().forEach(recipe -> sb.append(' ')
+					.append(recipe.recipeId()).append("->").append(recipe.outputId())
+					.append('(').append(recipe.successes()).append(",").append(recipe.learnedFrom())
+					.append(')'));
+			sb.append('\n');
 		}
 		sb.append("  home=").append(record.home()).append(" gate_budget=").append(record.gate().budgetRemaining()).append('\n');
 		// Why the being is idle: how many candidates its own generator produced on the last idle tick,

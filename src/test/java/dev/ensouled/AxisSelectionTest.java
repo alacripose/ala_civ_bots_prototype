@@ -103,7 +103,7 @@ class AxisSelectionTest {
 		AxisGate.Reading reading = AxisGate.read("harvest_tree@4,0,0", selection, "ev:41", "active");
 		JsonObject pkg = DecisionPackage.of("Ash", 120L, "harvest_tree", "harvest_tree@4,0,0",
 				reading.decision(), "intent:7", 100L, new Vec3i(4, 0, 0), "minecraft:overworld",
-				reading.establishment());
+				reading.establishment(), null, -1, new Vec3i(4, 0, 0), "minecraft:oak_log");
 
 		String utterance = MessageEnvelope.utterance(pkg);
 		assertTrue(ProseLogic.baseline().classify(utterance).isPresent(),
@@ -116,6 +116,8 @@ class AxisSelectionTest {
 						? payload.get("token").getAsString()
 						: "unqualified");
 		assertEquals("establishment active", payload.get("establishment").getAsString());
+		assertEquals(4, payload.getAsJsonObject("target").get("x").getAsInt());
+		assertEquals("minecraft:oak_log", payload.get("target_block").getAsString());
 		assertTrue(payload.has("proof"), "the ticking proof travels with the typed payload");
 	}
 

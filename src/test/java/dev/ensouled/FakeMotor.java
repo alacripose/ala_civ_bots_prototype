@@ -3,6 +3,7 @@ package dev.ensouled;
 import java.util.Map;
 
 import dev.ensouled.core.Motor;
+import dev.ensouled.core.CraftProposal;
 import dev.ensouled.core.MotorCommand;
 import dev.ensouled.core.MotorResult;
 import dev.ensouled.core.NeedsState;
@@ -71,6 +72,20 @@ final class FakeMotor implements Motor {
 				world.needs = new NeedsState(Math.min(20, world.needs.food() + 6), world.needs.health(),
 						world.needs.air(), false, false, 0.0);
 				step = MotorResult.success("ate", "ate", Map.of());
+			}
+		} else if (active instanceof MotorCommand.Craft craft) {
+			CraftProposal recipe = world.recipes.get(craft.recipeId());
+			if (recipe == null) {
+				step = MotorResult.failed("unknown_recipe", "no test recipe " + craft.recipeId());
+			} else if (recipe.inputs().entrySet().stream().anyMatch(input ->
+					world.countItem(input.getKey()) < input.getValue())) {
+				step = MotorResult.failed("ingredients_missing", "test inventory lacks inputs");
+			} else {
+				recipe.inputs().forEach((item, count) ->
+						world.items.merge(item, -count, Integer::sum));
+				world.items.merge(recipe.outputId(), recipe.outputCount(), Integer::sum);
+				step = MotorResult.success("crafted", "crafted " + recipe.outputId(),
+						Map.of("output", recipe.outputId()));
 			}
 		} else if (active instanceof MotorCommand.MoveAwayFrom) {
 			step = MotorResult.success("escaped", "moved away", Map.of());

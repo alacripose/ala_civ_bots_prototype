@@ -14,6 +14,8 @@ import dev.ensouled.interact.InteractionTarget;
  */
 public final class Phase1GatePolicy implements ProceduralGate {
 	public static final String SKILL_HARVEST = "harvest_tree";
+	/** The generic block-gathering primitive a learned noun target is tried with. */
+	public static final String SKILL_GATHER = "gather_block";
 	public static final String SKILL_EAT = "eat_if_hungry";
 	public static final String SKILL_SAFETY = "safety_move";
 	/** Ask a peer for food, and answer such a request. Both spend no harvest budget. */
@@ -34,6 +36,12 @@ public final class Phase1GatePolicy implements ProceduralGate {
 	public static final String SKILL_WANDER = "wander";
 	/** Putting one block from the body's own inventory back into the world, inside home. */
 	public static final String SKILL_PLACE = "place_block";
+	/**
+	 * Trying a recipe the world's own recipe graph offered for the body's inventory. The skill id is
+	 * the corpus-attested verb {@code make}, not the machine word {@code craft}: the corpus is the
+	 * training set, and a verb it never uses must not be invented here.
+	 */
+	public static final String SKILL_MAKE = "make";
 	/** Most items one interaction may move; keeps a single request from emptying a container. */
 	public static final int INTERACTION_BATCH_LIMIT = 8;
 
@@ -74,6 +82,25 @@ public final class Phase1GatePolicy implements ProceduralGate {
 			}
 			if (!harvestable.contains(envelope.targetBlockId())) {
 				return GateDecision.refuse("not_harvestable", "target is not a declared natural log: " + envelope.targetBlockId(), hash);
+			}
+			if (!view.blockAt(envelope.target()).isPresent()) {
+				return GateDecision.refuse("not_perceived", "target is not currently perceptible", hash);
+			}
+			if (!view.canReach(envelope.target())) {
+				return GateDecision.refuse("not_reachable", "target is outside body reach", hash);
+			}
+			int distance = (int) Math.round(homeAnchor.distanceTo(envelope.target()));
+			if (distance > homeRadius) {
+				return GateDecision.refuse("outside_home_radius", "target " + distance + " blocks from home anchor", hash);
+			}
+			return GateDecision.permit(hash);
+		}
+		if (SKILL_GATHER.equals(skill)) {
+			if (envelope.budgetCost() != 0) {
+				return GateDecision.refuse("bad_scope", "gathering a named block spends no harvest budget", hash);
+			}
+			if (envelope.targetBlockId() == null || envelope.targetBlockId().isBlank()) {
+				return GateDecision.refuse("no_target", "the learned target names no block", hash);
 			}
 			if (!view.blockAt(envelope.target()).isPresent()) {
 				return GateDecision.refuse("not_perceived", "target is not currently perceptible", hash);
@@ -134,6 +161,12 @@ public final class Phase1GatePolicy implements ProceduralGate {
 			int siteDistance = (int) Math.round(homeAnchor.distanceTo(envelope.target()));
 			if (siteDistance > homeRadius) {
 				return GateDecision.refuse("outside_home_radius", "site " + siteDistance + " blocks from home anchor", hash);
+			}
+			return GateDecision.permit(hash);
+		}
+		if (SKILL_MAKE.equals(skill)) {
+			if (envelope.budgetCost() != 0) {
+				return GateDecision.refuse("bad_scope", "crafting spends no harvest budget", hash);
 			}
 			return GateDecision.permit(hash);
 		}

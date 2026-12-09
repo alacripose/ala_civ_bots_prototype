@@ -12,24 +12,24 @@ import dev.ensouled.core.WorldView;
 /**
  * What a commitment owes, in the world's own terms: a kind of thing and how many of it.
  *
- * <p>A deliverable is checkable from the body's own inventory, which is the only thing a being knows
- * without asking anybody. That is deliberate: a commitment whose completion could only be judged by
- * the person who asked for it would be an instruction, not a commitment.
- *
- * <p>The names are a declared table, not a guess. "wood", "logs" and "oak logs" all name
- * {@link Kind#LOGS} because this world harvests logs; a word outside the table is not silently
- * mapped to something similar, it makes the wish ambiguous so the being can ask.
+ * <p>The legacy {@link Kind} names are a compatibility table for rows written before the target
+ * learner existed and for the old parser tests. A wish read from a streamed frame is a
+ * {@link Kind#CUSTOM} deliverable: its noun is the frame's object words, and its block/item/skill
+ * come from {@link dev.ensouled.core.TrainingLedger}, never from a noun table in this class.
  */
-public record Deliverable(Kind kind, int count) {
+public record Deliverable(Kind kind, int count, String noun, String blockId, String itemId,
+		String skillId, boolean build) {
 
-	/** The kinds of thing this world can be asked for, and how each is recognised in an inventory. */
+	/** The legacy kinds, kept so old persisted commitments still load. */
 	public enum Kind {
 		LOGS("log", "logs", "wood", "oak", "spruce", "birch"),
 		PLANKS("plank", "planks"),
 		BREAD("bread", "bread"),
 		APPLE("apple", "apples"),
 		DIRT("dirt", "dirt"),
-		STONE("stone", "stone", "cobblestone", "rock", "rocks");
+		STONE("stone", "stone", "cobblestone", "rock", "rocks"),
+		/** A target learned or hypothesised from a streamed frame. */
+		CUSTOM("thing", "things");
 
 		private final String singular;
 		private final String plural;
@@ -54,7 +54,7 @@ public record Deliverable(Kind kind, int count) {
 			return many ? plural : singular;
 		}
 
-		/** Whether this slot of the body's own inventory counts towards this kind. */
+		/** Whether this slot of the body's own inventory counts towards this legacy kind. */
 		public boolean matches(String itemId) {
 			if (itemId == null) {
 				return false;
@@ -66,6 +66,7 @@ public record Deliverable(Kind kind, int count) {
 				case APPLE -> itemId.equals("minecraft:apple");
 				case DIRT -> itemId.equals("minecraft:dirt");
 				case STONE -> itemId.equals("minecraft:stone") || itemId.equals("minecraft:cobblestone");
+				case CUSTOM -> false;
 			};
 		}
 	}
@@ -75,6 +76,9 @@ public record Deliverable(Kind kind, int count) {
 	private static Map<String, Kind> buildAliases() {
 		Map<String, Kind> aliases = new java.util.LinkedHashMap<>();
 		for (Kind kind : Kind.values()) {
+			if (kind == Kind.CUSTOM) {
+				continue;
+			}
 			for (String noun : kind.nouns()) {
 				aliases.put(noun, kind);
 			}
@@ -82,10 +86,90 @@ public record Deliverable(Kind kind, int count) {
 		return Map.copyOf(aliases);
 	}
 
+	public Deliverable {
+		kind = kind == null ? Kind.CUSTOM : kind;
+		noun = noun == null || noun.isBlank()
+				? (kind == Kind.CUSTOM ? "thing" : kind.noun(count != 1)) : noun.strip();
+		blockId = blockId == null ? "" : blockId;
+		itemId = itemId == null ? "" : itemId;
+		skillId = skillId == null || skillId.isBlank() ? legacySkill(kind) : skillId;
+	}
+
+	/** Legacy construction: the same values the old parser produced. */
+	public Deliverable(Kind kind, int count) {
+		this(kind, count, kind == Kind.CUSTOM ? "thing" : kind.noun(count != 1), "", "",
+				legacySkill(kind), false);
+	}
+
+	public boolean dynamic() {
+		return kind == Kind.CUSTOM;
+	}
+
+	/** Whether this inventory slot is the thing owed. A dynamic target uses its learned item id. */
+	public boolean matches(String itemId) {
+		if (!dynamic()) {
+			return kind.matches(itemId);
+		}
+		return this.itemId != null && !this.itemId.isBlank() && this.itemId.equals(itemId);
+	}
+
+	/** Whether this visible block is the thing the plan needs to see. */
+	public boolean blockMatches(String blockId) {
+		if (!dynamic()) {
+			return kind.matches(blockId);
+		}
+		return this.blockId != null && !this.blockId.isBlank() && this.blockId.equals(blockId);
+	}
+
+	/** How many of this kind the body is carrying, counted from its own inventory. */
+	public int held(WorldView view) {
+		if (view == null) {
+			return 0;
+		}
+		int total = 0;
+		for (InventorySlot slot : view.inventory()) {
+			if (slot.count() > 0 && matches(slot.itemId())) {
+				total += slot.count();
+			}
+		}
+		return total;
+	}
+
+	/** The checkable condition itself. */
+	public boolean met(WorldView view) {
+		return held(view) >= count;
+	}
+
+	/** The world's word for what was asked for, singular or plural. */
+	public String words() {
+		return noun;
+	}
+
+	/** What the condition says, for a record a reader can check against an inventory. */
+	public String condition() {
+		return noun + " held >= " + count;
+	}
+
+	public Deliverable withBuild(boolean next) {
+		return new Deliverable(kind, count, noun, blockId, itemId, skillId, next);
+	}
+
+	public Deliverable withTargets(String nextBlock, String nextItem, String nextSkill) {
+		return new Deliverable(kind, count, noun,
+				nextBlock == null || nextBlock.isBlank() ? blockId : nextBlock,
+				nextItem == null || nextItem.isBlank() ? itemId : nextItem,
+				nextSkill == null || nextSkill.isBlank() ? skillId : nextSkill, build);
+	}
+
+	/** A learned or hypothesised target: the only constructor a new wish uses. */
+	public static Deliverable learned(String noun, int count, String blockId, String itemId,
+			String skillId) {
+		return new Deliverable(Kind.CUSTOM, count, noun, blockId, itemId, skillId, false);
+	}
+
 	/**
-	 * Read a deliverable out of an utterance, or nothing when it does not name both a thing this world
-	 * knows and how many. Nothing is a legitimate answer: the caller asks a question instead of
-	 * inventing the missing half.
+	 * Read a legacy deliverable out of an utterance. New wishes do not use this: they use the frame
+	 * the corpus parser produced. It remains for old rows and for the declared compatibility tests.
 	 */
 	public static Optional<Deliverable> parse(String text) {
 		if (text == null || text.isBlank()) {
@@ -119,8 +203,7 @@ public record Deliverable(Kind kind, int count) {
 
 	/**
 	 * Whether the words ask for construction rather than gathering. A build wish spends stock the
-	 * being already carries, so it is not answered `already-held`: the count is what it must put
-	 * into the world, not what it must collect.
+	 * being already carries, so it is not answered `already-held`.
 	 */
 	public static boolean builds(String text) {
 		if (text == null) {
@@ -136,8 +219,8 @@ public record Deliverable(Kind kind, int count) {
 	}
 
 	/**
-	 * The kind an utterance names, whether or not it says how many. This is what lets a being ask about
-	 * the missing half instead of about the whole sentence.
+	 * The legacy kind an utterance names, whether or not it says how many. Used only by the old
+	 * compatibility path and its tests.
 	 */
 	public static Optional<Kind> named(String text) {
 		if (text == null) {
@@ -152,32 +235,10 @@ public record Deliverable(Kind kind, int count) {
 		return Optional.empty();
 	}
 
-	/** How many of this kind the body is carrying, counted from its own inventory. */
-	public int held(WorldView view) {
-		if (view == null) {
-			return 0;
-		}
-		int total = 0;
-		for (InventorySlot slot : view.inventory()) {
-			if (slot.count() > 0 && kind.matches(slot.itemId())) {
-				total += slot.count();
-			}
-		}
-		return total;
-	}
-
-	/** The checkable condition itself. */
-	public boolean met(WorldView view) {
-		return held(view) >= count;
-	}
-
-	/** The world's word for what was asked for, singular or plural. */
-	public String words() {
-		return kind.noun(count != 1);
-	}
-
-	/** What the condition says, for a record a reader can check against an inventory. */
-	public String condition() {
-		return kind.name().toLowerCase(Locale.ROOT) + " held >= " + count;
+	private static String legacySkill(Kind kind) {
+		return switch (kind) {
+			case LOGS -> "harvest_tree";
+			case PLANKS, BREAD, APPLE, DIRT, STONE, CUSTOM -> "gather_block";
+		};
 	}
 }

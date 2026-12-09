@@ -141,6 +141,7 @@ public final class HarvestTreeRoutine implements SkillRoutine {
 
 		Map<String, String> facts = new LinkedHashMap<>();
 		facts.put("logs_mined", Integer.toString(mined));
+		facts.put("block_id", ctx.intention().targetBlockId());
 		facts.put("inventory_delta", Integer.toString(delta));
 		facts.put("target_removed", Boolean.toString(removed));
 

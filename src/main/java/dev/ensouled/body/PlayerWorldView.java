@@ -3,7 +3,9 @@ package dev.ensouled.body;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
+import dev.ensouled.core.CraftProposal;
 import dev.ensouled.core.DroppedItem;
 import dev.ensouled.core.EntityStimulus;
 import dev.ensouled.core.InventorySlot;
@@ -107,6 +109,12 @@ public final class PlayerWorldView implements WorldView {
 			}
 		}
 		return total;
+	}
+
+	@Override
+	public List<CraftProposal> craftProposals(Set<String> learnedRecipeIds, int limit) {
+		return RecipeDiscovery.propose(player.getWorld(), inventory(), learnedRecipeIds, limit,
+				RecipeDiscovery.hasCraftingTable(this));
 	}
 
 	@Override

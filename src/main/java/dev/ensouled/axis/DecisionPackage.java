@@ -53,8 +53,21 @@ public final class DecisionPackage {
 	public static JsonObject of(String agent, long tick, String skill, String subject,
 			AxisGate.Decision decision, String intentionId, long startTick, Vec3i where, String dimension,
 			String establishment, String ticketId, int cell) {
-		String artifact = FORMAT + "|" + agent + "|" + tick + "|" + subject + "|" + decision.token()
-				+ "|" + decision.code();
+		return of(agent, tick, skill, subject, decision, intentionId, startTick, where, dimension,
+				establishment, ticketId, cell, null, null);
+	}
+
+	/**
+	 * The row with the target the decision is about. A frame that names a different block is not
+	 * this decision's execution, however well its verb and token match: the package names the
+	 * object, so the body can check the whole action instead of only its label.
+	 */
+	public static JsonObject of(String agent, long tick, String skill, String subject,
+			AxisGate.Decision decision, String intentionId, long startTick, Vec3i where, String dimension,
+			String establishment, String ticketId, int cell, Vec3i target, String targetBlock) {
+		String targetText = target == null ? "" : target.x() + "," + target.y() + "," + target.z();
+		String artifact = FORMAT + "|" + agent + "|" + tick + "|" + subject + "|" + targetText + "|"
+				+ (targetBlock == null ? "" : targetBlock) + "|" + decision.token() + "|" + decision.code();
 		byte[] bytes = AxisProof.utf8(artifact);
 		String digest = "sha256:" + AxisProof.digest(bytes);
 		String world = (dimension == null ? "minecraft:overworld" : dimension) + "@"
@@ -63,12 +76,15 @@ public final class DecisionPackage {
 		// The action is named by the corpus's own verb, not by the skill's machine id: the verb
 		// library is induced from the corpus's sentences, so `harvest_tree` is spoken as
 		// "harvest tree" and a skill the corpus has no verb for reports `unattested`.
-		String action = dev.ensouled.core.VerbLibrary.corpus().phrase(skill);
+		// The training set is the compiled corpus plus what the world's clients have reported. A
+		// client that successfully exercised `harvest_tree` as `harvest` teaches that mapping; the
+		// library still refuses a verb the corpus never puts in a verb position.
+		String action = dev.ensouled.core.TrainingLedger.phrase(skill);
 		if (action == null || action.isBlank()) {
 			action = String.valueOf(skill);
 		}
-		String verb = dev.ensouled.core.VerbLibrary.corpus().spokenVerb(skill);
-		String verbBasis = dev.ensouled.core.VerbLibrary.corpus().basis(skill);
+		String verb = dev.ensouled.core.TrainingLedger.spokenVerb(skill);
+		String verbBasis = dev.ensouled.core.TrainingLedger.basis(skill);
 		String ticket = ticketId == null || ticketId.isBlank()
 				? (intentionId == null ? "" : intentionId) : ticketId;
 
@@ -105,6 +121,14 @@ public final class DecisionPackage {
 		payload.addProperty("intention", intentionId == null ? "" : intentionId);
 		payload.addProperty("ticket", ticket);
 		payload.addProperty("cell", cell);
+		if (target != null) {
+			JsonObject point = new JsonObject();
+			point.addProperty("x", target.x());
+			point.addProperty("y", target.y());
+			point.addProperty("z", target.z());
+			payload.add("target", point);
+		}
+		payload.addProperty("target_block", targetBlock == null ? "" : targetBlock);
 		payload.add("proof", proof);
 
 		String utterance = decision.admitted()

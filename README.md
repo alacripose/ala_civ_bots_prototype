@@ -100,6 +100,12 @@ carries the mod. `scripts/client.sh start` installs that jar into the developer'
 ./gradlew runClient      # dev client with the humanoid renderer
 ```
 
+Every build also runs `compileGameplayDegrees`, which reads the city-builder design lineage and
+prints the Phase 0–8 ladder beside the source witnesses this worktree carries, the live
+client-ingest/training/dynamic-verb reading with fixture drift, and Openlock's external AXIS cell.
+The report is written to `build/reports/gameplay-degrees.txt`; see
+[`docs/GAMEPLAY_DEGREES.md`](docs/GAMEPLAY_DEGREES.md) for what is and is not claimed.
+
 A dev server needs `run/eula.txt` containing `eula=true`; `scripts/selftest.sh` creates it.
 
 ## Using it

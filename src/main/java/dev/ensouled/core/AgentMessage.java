@@ -9,6 +9,11 @@ public final class AgentMessage {
 	public static final String REQUEST = "request";
 	public static final String ACCEPT = "accept";
 	public static final String DECLINE = "decline";
+	/**
+	 * One mind states a recipe it actually performed: subject is the recipe id, itemId/count are
+	 * the observed output, and reason is the input signature. It is testimony, not a grant.
+	 */
+	public static final String RECIPE = "recipe";
 
 	private final String messageId;
 	private final String senderId;

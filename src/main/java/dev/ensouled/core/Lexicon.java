@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -52,6 +53,11 @@ public final class Lexicon {
 
 	public boolean attests(String word) {
 		return count(word) > 0;
+	}
+
+	/** Every attested word and its corpus count, read-only. */
+	public Map<String, Integer> words() {
+		return Collections.unmodifiableMap(words);
 	}
 
 	/**

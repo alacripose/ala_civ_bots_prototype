@@ -1,5 +1,5 @@
 # Action verbs, compiled by tools/prose_compile.py — do not hand-edit.
-# source: C:\Users\ala\Documents\agent_god_files\prose_logic
+# source: <home>\Documents\agent_god_files\prose_logic
 # Induced from the corpus's own quoted sentences, never from a verb list:
 # a word counts when the corpus puts it after a modal/auxiliary or at the
 # start of an imperative. word<TAB>verbs<TAB>modal<TAB>imperative

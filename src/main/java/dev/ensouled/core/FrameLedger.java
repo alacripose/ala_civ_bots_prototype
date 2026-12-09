@@ -1,5 +1,7 @@
 package dev.ensouled.core;
 
+import java.util.LinkedHashMap;
+
 import com.google.gson.JsonObject;
 
 import dev.ensouled.EnsouledMod;
@@ -11,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -30,6 +33,9 @@ public final class FrameLedger {
 	private static final long MAX_ROWS = 20_000;
 
 	private static final AtomicLong SEQUENCE = new AtomicLong();
+	/** Wish frames are kept by the id the ticket is opened against, not by recency. */
+	private static final java.util.Map<String, VerbFrame> WISH_FRAMES = new LinkedHashMap<>();
+	private static final int MAX_WISH_FRAMES = 512;
 	private static Encounter encounter;
 	private static long lastTick = Long.MIN_VALUE;
 	private static long rows;
@@ -40,6 +46,41 @@ public final class FrameLedger {
 
 	/** Classify one utterance and record it. Returns the frame, or null when there is nothing to read. */
 	public static VerbFrame record(String source, String actor, String text, long tick) {
+		return record(source, actor, text, tick, Map.of());
+	}
+
+	/**
+	 * Classify a wish and record it under the wish's own identity. A wish is the one utterance whose
+	 * ticket is opened later, so the frame has to carry the id the ticket's purpose carries: without
+	 * it a reader can only guess which of several wish frames belongs to the ticket.
+	 */
+	public static VerbFrame recordWish(String wishId, String actor, String text, long tick) {
+		VerbFrame frame = record("wish", actor, text, tick,
+				Map.of("wish_id", wishId == null ? "" : wishId));
+		if (frame != null && wishId != null && !wishId.isBlank()) {
+			synchronized (WISH_FRAMES) {
+				WISH_FRAMES.put(wishId, frame);
+				while (WISH_FRAMES.size() > MAX_WISH_FRAMES) {
+					WISH_FRAMES.remove(WISH_FRAMES.keySet().iterator().next());
+				}
+			}
+		}
+		return frame;
+	}
+
+	/** The frame the wish was read as, or null when the wish never reached the parser. */
+	public static VerbFrame wishFrame(String wishId) {
+		if (wishId == null || wishId.isBlank()) {
+			return null;
+		}
+		synchronized (WISH_FRAMES) {
+			return WISH_FRAMES.get(wishId);
+		}
+	}
+
+	/** Record one utterance with the identity its producer keys it on, as row properties. */
+	public static VerbFrame record(String source, String actor, String text, long tick,
+			Map<String, String> identity) {
 		WorldState world = WorldState.get();
 		if (world == null || text == null || text.isBlank()) {
 			return null;
@@ -49,7 +90,14 @@ public final class FrameLedger {
 			return frame;
 		}
 		Encounter open = encounter(tick, actor == null || actor.isBlank() ? "unknown" : actor);
+		// Every framed utterance is training evidence, whether it is spoken by a person, put to a
+		// being as a wish, or said by a being's own client. The training ledger is separate from the
+		// capped frame file, so the mapping does not disappear when the reading log is full.
+		TrainingLedger.frame(source, actor, frame, identity);
 		JsonObject row = frame.json();
+		if (identity != null) {
+			identity.forEach(row::addProperty);
+		}
 		row.addProperty("world_id", world.world().worldId());
 		row.addProperty("encounter_id", open.encounterId());
 		row.addProperty("shape_basis", FrameParser.shapeBasis(text, frame.claimShape()));

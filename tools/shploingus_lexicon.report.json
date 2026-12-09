@@ -1510,7 +1510,7 @@
     }
   },
   "roots": [
-    "C:\\Users\\ala\\Documents\\shploingus-clean",
+    "<home>\\Documents\\shploingus-clean",
     "tools\\proofs\\pdf_text"
   ],
   "skipped": [

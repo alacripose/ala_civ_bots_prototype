@@ -1,0 +1,29 @@
+{
+  "schema": "ensouled.ingest-proof-snapshot/1",
+  "recorded_at": "2026-11-02T05:02:05.844931+00:00",
+  "source": "run/world/ensouled and run/stream/ledger.jsonl",
+  "target_decision": "decision:Ash:2ce12455e3a7ca5c",
+  "note": "Exact rows copied from the live world so the compile-time proof is reproducible while the world keeps writing.",
+  "files": {
+    "world/training.jsonl": {
+      "bytes": 496586,
+      "sha256": "70d4093cf5fad6eb8a3d0eb7ca8ed5b2acd26140a8423dfe0a64435733d3771a"
+    },
+    "world/frames.jsonl": {
+      "bytes": 251918,
+      "sha256": "db682b5f9f4c768e8cfbf1803f1080e0dcc869bd0570d76c22ce054c4fe1d498"
+    },
+    "world/work.json": {
+      "bytes": 87174,
+      "sha256": "a17f783ad46c71f543a3110e529cf4c40420b28f4c339c9e2496e9c7af3aa89d"
+    },
+    "world/motor/Ash.results.jsonl": {
+      "bytes": 2848569,
+      "sha256": "d4ccd7bc4325f7de30d6370ea4da1e87b08b7387907b1c3c249d6a6ef26ff037"
+    },
+    "ledger.jsonl": {
+      "bytes": 3974,
+      "sha256": "7a05c06916f73a41a98e40ea0b322a9356e541c6e1b224e45a057a484a6b3379"
+    }
+  }
+}

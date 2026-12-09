@@ -26,6 +26,11 @@ public final class MindLedger {
 	 * disagree with the work it claims to summarise.
 	 */
 	private final Map<String, SkillStats> stats = new LinkedHashMap<>();
+	/**
+	 * Recipes this mind has actually observed. A recipe is learned from an outcome or from a peer's
+	 * statement; it is never inserted from a catalog chosen by the program.
+	 */
+	private final Map<String, LearnedRecipe> recipes = new LinkedHashMap<>();
 
 	private long episodeSequence;
 	private int harvestCount;
@@ -169,6 +174,38 @@ public final class MindLedger {
 	/** The learned skills, keyed by the verb the corpus attests: the civilian-doc view. */
 	public Map<String, SkillStats> statsBySkill() {
 		return Collections.unmodifiableMap(stats);
+	}
+
+	/**
+	 * Record one recipe outcome or report. The first witness is kept; later practice only raises
+	 * the reinforcement count, so a peer's claim cannot overwrite the body that actually made it.
+	 */
+	public LearnedRecipe learnRecipe(CraftProposal proposal, long tick, String learnedFrom) {
+		if (proposal == null || proposal.recipeId() == null || proposal.recipeId().isBlank()) {
+			throw new IllegalArgumentException("a learned recipe needs a recipe id");
+		}
+		LearnedRecipe prior = recipes.get(proposal.recipeId());
+		LearnedRecipe next = prior == null
+				? new LearnedRecipe(proposal.recipeId(), proposal.outputId(), proposal.outputCount(),
+						proposal.inputs(), tick, learnedFrom, 1)
+				: prior.reinforced(tick, learnedFrom);
+		recipes.put(next.recipeId(), next);
+		return next;
+	}
+
+	public Map<String, LearnedRecipe> recipes() {
+		return Collections.unmodifiableMap(recipes);
+	}
+
+	public java.util.Set<String> knownRecipeIds() {
+		return Collections.unmodifiableSet(recipes.keySet());
+	}
+
+	public void restoreRecipes(List<LearnedRecipe> restored) {
+		recipes.clear();
+		for (LearnedRecipe recipe : restored) {
+			recipes.put(recipe.recipeId(), recipe);
+		}
 	}
 
 	private void apply(Practice row) {

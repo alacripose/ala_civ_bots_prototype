@@ -7,7 +7,9 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import dev.ensouled.skills.EatIfHungryRoutine;
+import dev.ensouled.skills.CraftRoutine;
 import dev.ensouled.skills.GiveFoodRoutine;
+import dev.ensouled.skills.GatherBlockRoutine;
 import dev.ensouled.skills.HarvestTreeRoutine;
 import dev.ensouled.skills.PlaceBlockRoutine;
 import dev.ensouled.skills.RequestFoodRoutine;
@@ -31,6 +33,14 @@ public final class SkillRegistry {
 						List.of("target_occluded", "path_invalid", "tool_broken", "block_protected", "action_timeout"),
 						"gather.natural_logs.home_radius"),
 				HarvestTreeRoutine::new);
+		registry.register(new SkillDefinition(
+						Phase1GatePolicy.SKILL_GATHER, 1,
+						List.of("target_perceived", "target_reachable"),
+						List.of("target_block_removed", "drop_collected", "inventory_delta_observed"),
+						List.of("target_occluded", "path_invalid", "tool_broken", "block_protected",
+								"action_timeout", "no_inventory_delta"),
+						"gather.block"),
+				GatherBlockRoutine::new);
 		registry.register(new SkillDefinition(
 						PlaceBlockRoutine.ID, 1,
 						List.of("holding_a_buildable_block", "site_in_reach", "site_empty"),
@@ -93,6 +103,14 @@ public final class SkillRegistry {
 						List.of("need_arose", "rest_interrupted"),
 						"self.rest"),
 				RestRoutine::new);
+		registry.register(new SkillDefinition(
+						Phase1GatePolicy.SKILL_MAKE, 1,
+						List.of("recipe_offered_by_world", "ingredients_on_hand"),
+						List.of("recipe_output_observed", "ingredients_consumed", "recipe_recorded"),
+						List.of("recipe_not_available", "ingredients_missing", "craft_failed",
+								"no_output_delta", "ingredients_not_consumed"),
+						"make.world_recipe"),
+				CraftRoutine::new);
 		registry.register(new SkillDefinition(
 						Phase1GatePolicy.SKILL_WANDER, 1,
 						List.of("open_ground_in_sight"),

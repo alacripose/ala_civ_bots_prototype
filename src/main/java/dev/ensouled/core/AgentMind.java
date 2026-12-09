@@ -25,6 +25,14 @@ import dev.ensouled.work.WishDesk;
  * (§1.1, §5).
  */
 public final class AgentMind implements SkillContext.Listener {
+	/**
+	 * The agent's own name choice: its wheel digest plus its profile identity choose a corpus
+	 * word. The choice lives beside the affect state, not in a spawner.
+	 */
+	public static String chooseName(Affect affect, java.util.UUID self, java.util.Set<String> unavailable) {
+		return ResidentNames.choose(affect, self, unavailable)
+				.map(ResidentNames.Resident::name).orElse("");
+	}
 	public static final int SENSE_INTERVAL_TICKS = 5;
 	public static final int INTENTION_TTL_TICKS = 1200;
 	/** Weariness is the being's own, 0..FATIGUE_MAX: accrued awake, relieved by choosing rest. */
@@ -48,6 +56,8 @@ public final class AgentMind implements SkillContext.Listener {
 	private final AxisGate.Cells axis = new AxisGate.Cells();
 	/** The verdict the last selected candidate was admitted by; written ahead with the decision. */
 	private AxisGate.Decision lastVerdict;
+	/** The package the current motor frame must name; cleared when the decision ends. */
+	private DecisionRef lastDecision;
 	/** The rung each candidate's selection stood on this cycle; selection sorts by it first. */
 	private java.util.Map<String, Integer> lastReadingRanked = new java.util.LinkedHashMap<>();
 	/** The rung the committed candidate stood on, so the record says what the choice rested on. */
@@ -71,6 +81,8 @@ public final class AgentMind implements SkillContext.Listener {
 	private final CandidateGenerator generator = new CandidateGenerator();
 
 	private NeedsState needs = NeedsState.healthy();
+	/** The last sensed view, so a verified discovery can be shared with a mind actually nearby. */
+	private WorldView lastView;
 	private Intention current;
 	private SkillRoutine activeRoutine;
 	private ActionEnvelope currentEnvelope;
@@ -114,9 +126,9 @@ public final class AgentMind implements SkillContext.Listener {
 		this.hands = hands;
 		this.runtime = new SkillRuntime(motor);
 		this.voice = new Voice(this.identity, ledger, social);
-		this.wishes = new WishDesk(this.identity, ledger, voice);
+		this.wishes = new WishDesk(this.identity, ledger);
 		this.journal = new DecisionJournal(this.identity, ledger);
-		this.innerLife = new InnerLife(this.identity, ledger, this::say);
+		this.innerLife = new InnerLife(this.identity, ledger);
 	}
 
 	// ---------------------------------------------------------------- decision cycle
@@ -127,6 +139,7 @@ public final class AgentMind implements SkillContext.Listener {
 	 */
 	public void tick(WorldView view) {
 		this.tick = view.tick();
+		this.lastView = view;
 		// Before anything is sensed or decided: a decision the process died inside is recovered
 		// from the journal, named on this being's own stream, and closed — once.
 		journal.recoverOnce(tick);
@@ -189,7 +202,7 @@ public final class AgentMind implements SkillContext.Listener {
 	private void respond(Hearing.Heard heard, boolean requestJustRefused, WorldView view) {
 		boolean resting = current != null && Phase1GatePolicy.SKILL_REST.equals(current.skillId());
 		voice.answer(heard, requestJustRefused, view, new Voice.Occasion(tick, affect, resting,
-				current == null ? "" : current.id()));
+				current == null ? "" : current.id(), lastDecision));
 	}
 
 	private void sense(WorldView view) {
@@ -224,6 +237,9 @@ public final class AgentMind implements SkillContext.Listener {
 	 * its own connected client, so the person reads a player line rather than a system notice.
 	 */
 	private void hear(WorldView view) {
+		// A recipe stated by a peer is not a world fact yet, but it is something this mind was told.
+		// Take those speech acts first so a request at the head of the inbox cannot starve them.
+		learnFromInbox(view);
 		List<Hearing.Heard> lines = social.hearing().take(identity.agentId(), tick);
 		if (!lines.isEmpty()) {
 			dev.ensouled.EnsouledMod.LOG.info("[ensouled] {} perceived {} spoken line(s)",
@@ -249,6 +265,33 @@ public final class AgentMind implements SkillContext.Listener {
 			if (heard.addressedToMe() || refused) {
 				respond(heard, refused, view);
 			}
+		}
+	}
+
+	/**
+	 * Take recipe statements from the inbox. The recipient records the stated recipe with the
+	 * speaker as provenance; it still has to perform the craft before the practice log says so.
+	 */
+	private void learnFromInbox(WorldView view) {
+		for (int index = 0; index < 8; index++) {
+			Optional<AgentMessage> head = social.bus().peek(identity.agentId(), tick);
+			if (head.isEmpty() || !AgentMessage.RECIPE.equals(head.get().speechAct())) {
+				return;
+			}
+			Optional<AgentMessage> taken = social.bus().take(identity.agentId(), tick);
+			if (taken.isEmpty()) {
+				return;
+			}
+			AgentMessage message = taken.get();
+			Optional<CraftProposal> proposal = CraftProposal.fromMessage(message);
+			if (proposal.isEmpty()) {
+				ledger.note(tick, identity.agentId(), "", EvidenceKind.SOCIAL, "", "recipe_malformed",
+						message.toString());
+				continue;
+			}
+			ledger.learnRecipe(proposal.get(), tick, "peer:" + message.senderId());
+			ledger.note(tick, identity.agentId(), "", EvidenceKind.LEARN, "", "recipe_learned",
+					proposal.get().describe() + " from " + message.senderId());
 		}
 	}
 
@@ -289,7 +332,7 @@ public final class AgentMind implements SkillContext.Listener {
 		wishes.tick(view, tick, intentionId);
 		boolean resting = current != null && Phase1GatePolicy.SKILL_REST.equals(current.skillId())
 				&& current.state() == IntentionState.EXECUTING;
-		innerLife.tick(view, tick, intentionId, resting, voice.lastSpokenTick());
+		innerLife.tick(view, tick, intentionId, resting);
 	}
 
 	/** Say a line the being has already chosen. */
@@ -390,7 +433,11 @@ public final class AgentMind implements SkillContext.Listener {
 			// The reading was taken before selection; the candidate that won on that reading is the one
 			// committed to here, so this is the reading the ledger and the stream carry.
 			axis.record(verdict, dev.ensouled.axis.AxisVocabulary.Kind.PROCEDURAL_GATE, tick);
-			publishDecision(view, candidate, intention, reading);
+			DecisionRef decision = publishDecision(view, candidate, intention, reading);
+			lastDecision = decision;
+			if (decision != null) {
+				motor.bindDecision(decision);
+			}
 			ledger.note(tick, identity.agentId(), intention.id(), EvidenceKind.DECISION,
 					intention.id(), "selected", candidate.skillId() + " at " + reading.establishment()
 							+ " utility=" + candidate.utilityMilli() + " of " + candidates.size()
@@ -477,21 +524,17 @@ public final class AgentMind implements SkillContext.Listener {
 	}
 
 	/** One decision, streamed to this being's feed and nowhere else. */
-	private void publishDecision(WorldView view, Candidate candidate, Intention intention,
+	private DecisionRef publishDecision(WorldView view, Candidate candidate, Intention intention,
 			AxisGate.Reading reading) {
-		SurfaceStream stream = SurfaceStream.get();
-		if (stream == null) {
-			return;
-		}
 		String subject = candidate.skillId() + "@" + candidate.target();
-		try {
-			// The ticket authorises this decision, and the decision spends one of its declared
-			// cells. When no ticket covers the step, the row says so with cell -1 rather than
-			// borrowing an authorisation the being does not have.
-			String ticketId = "";
-			int cell = -1;
-			dev.ensouled.work.WorkLedger work = dev.ensouled.work.WorkLedger.get();
-			if (work != null) {
+		// The ticket authorises this decision, and the decision spends one of its declared cells.
+		// Charge it before looking at the stream: the stream is a projection, not the authority.
+		// If Mongo is down the cell must still be on the ticket when the store returns.
+		String ticketId = "";
+		int cell = -1;
+		dev.ensouled.work.WorkLedger work = dev.ensouled.work.WorkLedger.get();
+		if (work != null) {
+			try {
 				java.util.Optional<dev.ensouled.work.Ticket> active = work.activeTicket(identity.agentId());
 				if (active.isPresent()) {
 					cell = work.cell(identity.agentId(), intention.id(), candidate.skillId(), tick);
@@ -499,14 +542,31 @@ public final class AgentMind implements SkillContext.Listener {
 						ticketId = active.get().ticketId();
 					}
 				}
+			} catch (RuntimeException rejected) {
+				dev.ensouled.EnsouledMod.LOG.warn("[ensouled] ticket cell for {} was not written: {}",
+						identity.displayName(), rejected.getMessage());
 			}
-			stream.decision(identity.displayName(), dev.ensouled.axis.DecisionPackage.of(
+		}
+		SurfaceStream stream = SurfaceStream.get();
+		if (stream == null) {
+			return null;
+		}
+		try {
+			JsonObject pkg = dev.ensouled.axis.DecisionPackage.of(
 					identity.displayName(), tick, candidate.skillId(), subject, reading.decision(),
 					intention.id(), intention.startedTick(), view.bodyPos(), view.dimensionId(),
-					reading.establishment(), ticketId, cell));
+					reading.establishment(), ticketId, cell, candidate.target(),
+					candidate.targetBlockId());
+			stream.decision(identity.displayName(), pkg);
+			JsonObject payload = dev.ensouled.core.MessageEnvelope.payload(pkg);
+			return new DecisionRef(pkg.get("message_id").getAsString(),
+					payload.get("skill").getAsString(), payload.get("verb").getAsString(),
+					payload.get("verb_basis").getAsString(), payload.get("token").getAsString(),
+					payload.get("establishment").getAsString(), tick);
 		} catch (RuntimeException rejected) {
 			dev.ensouled.EnsouledMod.LOG.warn("[ensouled] decision package for {} was not written: {}",
 					identity.displayName(), rejected.getMessage());
+			return null;
 		}
 	}
 
@@ -665,6 +725,25 @@ public final class AgentMind implements SkillContext.Listener {
 	// ---------------------------------------------------------------- skill callbacks
 
 	@Override
+	public void learnedRecipe(CraftProposal proposal) {
+		LearnedRecipe learned = ledger.learnRecipe(proposal, tick, "self");
+		ledger.note(tick, identity.agentId(), current == null ? "" : current.id(), EvidenceKind.LEARN,
+				"", "recipe_learned", learned.recipeId() + " -> " + learned.outputId() + " x"
+						+ learned.outputCount() + " from " + learned.inputs());
+		if (lastView == null) {
+			return;
+		}
+		// Discovery is stated to one mind that can hear it. The recipient records the statement and
+		// can try the recipe itself; it is not handed an item or an authorization.
+		Peers.nearest(lastView, social, identity.agentId(), 12).ifPresent(peer -> {
+			social.bus().teach(identity.agentId(), peer.agentId(), proposal, tick);
+			ledger.note(tick, identity.agentId(), current == null ? "" : current.id(),
+					EvidenceKind.SOCIAL, "", "taught_recipe", proposal.recipeId() + " to "
+							+ peer.agentId());
+		});
+	}
+
+	@Override
 	public void completed(String detail, Map<String, String> observedFacts) {
 		Intention intention = current;
 		if (intention == null || intention.state() != IntentionState.EXECUTING) {
@@ -710,7 +789,11 @@ public final class AgentMind implements SkillContext.Listener {
 		dev.ensouled.work.WorkLedger work = dev.ensouled.work.WorkLedger.get();
 		if (work != null) {
 			work.discovered(identity.agentId(), identity.displayName(), intention.skillId(), tick,
-					true, "intent:" + intention.id());
+					true, intention.id());
+			// The client's own result is target evidence: what block was removed and what item the
+			// inventory actually gained. This is how a noun hypothesis becomes a learned target.
+			work.recordTarget(identity.agentId(), identity.displayName(), intention.skillId(),
+					observedFacts, tick, true);
 		}
 		ledger.note(tick, identity.agentId(), intention.id(), EvidenceKind.LEARN, hash,
 				"reinforced", intention.skillId() + " successes="
@@ -747,7 +830,7 @@ public final class AgentMind implements SkillContext.Listener {
 		dev.ensouled.work.WorkLedger work = dev.ensouled.work.WorkLedger.get();
 		if (work != null) {
 			work.discovered(identity.agentId(), identity.displayName(), intention.skillId(), tick,
-					false, "intent:" + intention.id());
+					false, intention.id());
 		}
 		ledger.note(tick, identity.agentId(), intention.id(), EvidenceKind.LEARN, hash,
 				"failure_recorded", intention.skillId() + " code=" + code);
@@ -764,6 +847,7 @@ public final class AgentMind implements SkillContext.Listener {
 		current = null;
 		activeRoutine = null;
 		currentEnvelope = null;
+		lastDecision = null;
 	}
 
 	private void interruptCurrent(String reason) {

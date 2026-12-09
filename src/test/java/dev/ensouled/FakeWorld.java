@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import dev.ensouled.core.EntityStimulus;
+import dev.ensouled.core.CraftProposal;
 import dev.ensouled.core.InventorySlot;
 import dev.ensouled.core.NeedsState;
 import dev.ensouled.core.Vec3i;
@@ -17,6 +18,8 @@ import dev.ensouled.core.WorldView;
 final class FakeWorld implements WorldView {
 	final Map<Vec3i, String> blocks = new LinkedHashMap<>();
 	final Map<String, Integer> items = new LinkedHashMap<>();
+	/** Recipes a test installs explicitly; production never carries a recipe catalog. */
+	final Map<String, CraftProposal> recipes = new LinkedHashMap<>();
 	final List<EntityStimulus> entities = new ArrayList<>();
 
 	Vec3i body = new Vec3i(0, 0, 0);
@@ -105,6 +108,14 @@ final class FakeWorld implements WorldView {
 	@Override
 	public int countItem(String itemId) {
 		return items.getOrDefault(itemId, 0);
+	}
+
+	@Override
+	public List<CraftProposal> craftProposals(java.util.Set<String> learnedRecipeIds, int limit) {
+		return recipes.values().stream()
+				.filter(recipe -> recipe.inputs().entrySet().stream()
+						.allMatch(input -> countItem(input.getKey()) >= input.getValue()))
+				.limit(Math.max(0, limit)).toList();
 	}
 
 	@Override

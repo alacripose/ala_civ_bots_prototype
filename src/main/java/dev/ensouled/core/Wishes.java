@@ -30,9 +30,12 @@ public final class Wishes {
 
 	private static final int MAX_PENDING_PER_AGENT = 8;
 	private static final Map<String, Deque<Wish>> PENDING = new ConcurrentHashMap<>();
-	/** Operators ask; a being is not a text-to-speech engine on tap. */
-	private static final long MIN_SPACING_MILLIS = 2_000;
-	private static final Map<String, Long> LAST_WISH = new ConcurrentHashMap<>();
+	/**
+	 * Wish ids outlive the JVM that made them, so a counter alone repeats `wish:1` after a restart
+	 * and two different wishes then share the one key their tickets and frames are read by. The
+	 * per-run token keeps the identity unique across restarts without changing its `wish:` shape.
+	 */
+	private static final String RUN = java.util.UUID.randomUUID().toString().substring(0, 8);
 	private static long sequence;
 
 	private Wishes() {
@@ -53,17 +56,12 @@ public final class Wishes {
 		if (line.isEmpty()) {
 			return null;
 		}
-		long now = System.currentTimeMillis();
-		Long last = LAST_WISH.get(record.agentId());
-		if (last != null && now - last < MIN_SPACING_MILLIS) {
-			return null;
-		}
-		LAST_WISH.put(record.agentId(), now);
-		Wish wish = new Wish("wish:" + (++sequence), record.agentId(), line, tick);
+		Wish wish = new Wish("wish:" + RUN + ":" + (++sequence), record.agentId(), line, tick);
 		Deque<Wish> queue = PENDING.computeIfAbsent(record.agentId(), ignored -> new ArrayDeque<>());
 		synchronized (queue) {
 			if (queue.size() >= MAX_PENDING_PER_AGENT) {
-				queue.removeFirst();
+				// A full queue is refused, not silently made to forget the oldest request.
+				return null;
 			}
 			queue.addLast(wish);
 		}

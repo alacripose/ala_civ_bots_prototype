@@ -79,6 +79,17 @@ public sealed interface MotorCommand {
 		}
 	}
 
+	/**
+	 * Attempt one recipe the world supplied. The command names a recipe, never an output: the game
+	 * decides whether the arrangement matches and what item actually comes out.
+	 */
+	record Craft(String recipeId, int timeoutTicks) implements MotorCommand {
+		@Override
+		public String describe() {
+			return "craft(" + recipeId + ")";
+		}
+	}
+
 	record MoveAwayFrom(Vec3i from, int distance, int timeoutTicks) implements MotorCommand {
 		@Override
 		public String describe() {

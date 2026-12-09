@@ -145,9 +145,12 @@ public final class BlockSight {
 		}
 		BlockState state = world.getBlockState(pos);
 		Vec3i vec = toVec(pos);
+		// Reachability is a property of the block and the body, not of the block being a log.
+		// The hypothesis learner must be able to test a visible dirt, stone or crop target;
+		// marking every non-log unreachable made the "learn any noun" path blind.
 		out.add(new VisibleBlock(vec, Registries.BLOCK.getId(state.getBlock()).toString(),
 				Math.sqrt(viewer.squaredDistanceTo(Vec3d.ofCenter(pos))), true,
-				state.isIn(BlockTags.LOGS) && reachable.test(vec)));
+				reachable.test(vec)));
 	}
 
 	/** Natural-log stimuli within the radius that have a clear sight line. */

@@ -40,7 +40,7 @@ public final class FrameParser {
 			"because", "though", "although", "unless", "since", "whereas", "that");
 	private static final List<String> INDEFINITE = List.of("someone", "somebody", "something", "anyone",
 			"anybody", "anything", "everyone", "everybody", "everything", "nobody", "nothing");
-	private static final Pattern TOKEN = Pattern.compile("[a-z]+(?:'[a-z]+)?|\\d+");
+	private static final Pattern TOKEN = Pattern.compile("[a-z]+(?:'[a-z]+)?|-?\\d+");
 	private static final Map<String, Map<String, Double>> CUES = loadCues();
 	/**
 	 * How a claim shape is decided. Each matched cue contributes its compiled lift, because the lift
@@ -102,11 +102,28 @@ public final class FrameParser {
 		for (int i = 0; i < tokens.size(); i++) {
 			String token = tokens.get(i);
 			if (DETERMINERS.contains(token) || PREPOSITIONS.contains(token) || PRONOUNS.contains(token)
-					|| token.chars().allMatch(Character::isDigit) || MUST_AUX.contains(token)
+					|| isNumeric(token) || MUST_AUX.contains(token)
 					|| MAY_AUX.contains(token) || "not".equals(token) || "yes".equals(token)
 					|| "no".equals(token) || SUBORDINATORS.contains(token)
 					|| INDEFINITE.contains(token)) {
 				continue;
+			}
+			// A noun phrase is not a verb. "20 oak logs" and "5 dirt" name an object with no
+			// verb at all; forcing the first noun into the verb slot made the being ask for a
+			// number it had just been given. A word the corpus puts in a verb position, or a
+			// leading request word followed by a quantity, is a verb; otherwise the whole
+			// utterance is read as the object phrase.
+			// A pronoun immediately before the candidate is the subject ("I have", "you have"),
+			// so the word after it is a verb even when the corpus has no action entry for
+			// "have". This keeps reported speech readable without turning a bare noun phrase
+			// into a verb.
+			boolean likelyVerb = VerbLibrary.corpus().isVerb(token)
+					|| (i > 0 && PRONOUNS.contains(tokens.get(i - 1)))
+					|| (i == 0 && i + 1 < tokens.size() && isNumeric(tokens.get(i + 1)));
+			if (!likelyVerb) {
+				verb = "";
+				verbAt = -1;
+				break;
 			}
 			verb = token;
 			verbAt = i;
@@ -129,36 +146,43 @@ public final class FrameParser {
 		// into this one.
 		Integer count = null;
 		List<String> objectWords = new ArrayList<>();
-		if (verbAt >= 0) {
-			int stop = tokens.size();
-			for (int i = verbAt + 1; i < tokens.size(); i++) {
-				if ("and".equals(tokens.get(i)) || ",".equals(tokens.get(i))) {
-					stop = i;
-					break;
-				}
+		// A wish may be a noun phrase ("5 dirt", "20 oak logs") with no verb. The words still
+		// name an object and a count, so the object span starts after the verb when there is one
+		// and at the beginning when there is not.
+		int objectStart = verbAt >= 0 ? verbAt + 1 : 0;
+		int stop = tokens.size();
+		for (int i = objectStart; i < tokens.size(); i++) {
+			if ("and".equals(tokens.get(i)) || ",".equals(tokens.get(i))) {
+				stop = i;
+				break;
 			}
-			for (int i = verbAt + 1; i < stop; i++) {
-				String token = tokens.get(i);
-				if (token.chars().allMatch(Character::isDigit) && count == null) {
+		}
+		for (int i = objectStart; i < stop; i++) {
+			String token = tokens.get(i);
+			if (isNumeric(token)) {
+				if (count == null && isQuantity(tokens, i)) {
 					try {
 						count = Integer.parseInt(token);
 					} catch (NumberFormatException ignored) {
 						// A number too large to hold is not a quantity anyone can carry.
 					}
-					continue;
 				}
-				if (DETERMINERS.contains(token) || PREPOSITIONS.contains(token)) {
-					continue;
-				}
-				objectWords.add(token);
+				continue;
 			}
-			residue.remove(String.valueOf(verb));
-			if (count != null) {
-				residue.remove(String.valueOf(count));
+			if (DETERMINERS.contains(token) || PREPOSITIONS.contains(token)
+					|| PRONOUNS.contains(token)) {
+				continue;
 			}
-			for (String word : objectWords) {
-				residue.remove(word);
-			}
+			objectWords.add(token);
+		}
+		if (!verb.isEmpty()) {
+			residue.remove(verb);
+		}
+		if (count != null) {
+			residue.remove(String.valueOf(count));
+		}
+		for (String word : objectWords) {
+			residue.remove(word);
 		}
 
 		String objectKind = String.join(" ", objectWords);
@@ -238,6 +262,37 @@ public final class FrameParser {
 			tokens.add(matcher.group());
 		}
 		return tokens;
+	}
+
+	/** A signed integer token: coordinates arrive with a minus, counts do not. */
+	private static boolean isNumeric(String token) {
+		return token != null && token.matches("-?\\d+");
+	}
+
+	/**
+	 * Whether a numeric token is a quantity rather than part of a location. A coordinate is a run
+	 * of three signed numbers; a number after "at" is an address. Neither may become a count, which
+	 * is how "there are oak logs at -50 75 -40" once became a wish for fifty logs.
+	 */
+	private static boolean isQuantity(List<String> tokens, int index) {
+		String token = tokens.get(index);
+		int value;
+		try {
+			value = Integer.parseInt(token);
+		} catch (NumberFormatException tooLarge) {
+			return false;
+		}
+		if (value < 1) {
+			return false;
+		}
+		if (index > 0 && "at".equals(tokens.get(index - 1))) {
+			return false;
+		}
+		// A number touching another number is part of a coordinate or a range, not a count.
+		if (index > 0 && isNumeric(tokens.get(index - 1))) {
+			return false;
+		}
+		return index + 1 >= tokens.size() || !isNumeric(tokens.get(index + 1));
 	}
 
 	/**

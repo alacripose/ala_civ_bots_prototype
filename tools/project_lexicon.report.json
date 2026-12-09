@@ -39,11 +39,18 @@
     "adr": [
       "0001-nested-lifetimes-and-idempotent-commands.md"
     ],
+    "agents-axis.md": [
+      "agents-axis.md"
+    ],
     "correction.md": [
       "correction.md"
     ],
     "freebuff_persistent_execution_and_continuation_directive.md": [
       "freebuff_persistent_execution_and_continuation_directive.md"
+    ],
+    "history": [
+      "AGENTS.full.md",
+      "AGENTS.previous.md"
     ],
     "minecraft_agent_chat_and_social_observability_addendum.md": [
       "minecraft_agent_chat_and_social_observability_addendum.md"
@@ -167,7 +174,7 @@
         "lang": 0,
         "markdown": 1
       },
-      "tokens": 8644,
+      "tokens": 8837,
       "top": [
         "the",
         "and",
@@ -178,11 +185,11 @@
         "client",
         "player",
         "chat",
-        "one",
         "with",
+        "one",
         "it"
       ],
-      "words": 1880
+      "words": 1898
     },
     "LANGUAGE_AUDIT.md": {
       "files": {
@@ -391,6 +398,29 @@
       ],
       "words": 141
     },
+    "agents-axis.md": {
+      "files": {
+        "java": 0,
+        "lang": 0,
+        "markdown": 1
+      },
+      "tokens": 246,
+      "top": [
+        "current",
+        "a",
+        "is",
+        "the",
+        "and",
+        "c",
+        "standing",
+        "diagnostic",
+        "agents",
+        "none",
+        "ticket",
+        "it"
+      ],
+      "words": 125
+    },
     "correction.md": {
       "files": {
         "java": 0,
@@ -436,6 +466,29 @@
         "execution"
       ],
       "words": 546
+    },
+    "history": {
+      "files": {
+        "java": 0,
+        "lang": 0,
+        "markdown": 2
+      },
+      "tokens": 2145,
+      "top": [
+        "the",
+        "a",
+        "is",
+        "and",
+        "it",
+        "to",
+        "not",
+        "this",
+        "x",
+        "its",
+        "or",
+        "that"
+      ],
+      "words": 446
     },
     "minecraft_agent_chat_and_social_observability_addendum.md": {
       "files": {
@@ -783,13 +836,13 @@
       "words": 6530
     }
   },
-  "root": "C:\\Users\\ala\\Documents\\ala_civ_bots_prototype\\docs",
+  "root": "<home>\\Documents\\ala_civ_bots_prototype\\docs",
   "roots": [
-    "C:\\Users\\ala\\Documents\\ala_civ_bots_prototype\\docs"
+    "<home>\\Documents\\ala_civ_bots_prototype\\docs"
   ],
   "skipped": [
     "ping_wheel_messages.md"
   ],
-  "total_tokens": 303427,
-  "total_words": 9066
+  "total_tokens": 306011,
+  "total_words": 9107
 }

@@ -24,7 +24,7 @@ import pathlib
 import re
 import sys
 
-DEFAULT_CORPUS = pathlib.Path(r"C:\Users\ala\Documents\agent_god_files\prose_logic")
+DEFAULT_CORPUS = pathlib.Path(r"<home>\Documents\agent_god_files\prose_logic")
 DEFAULT_OUT = pathlib.Path(__file__).resolve().parent.parent / "src/main/resources/ensouled/prose_baseline.tsv"
 
 RULE = re.compile(r"^[^:]*:\s*([A-Z_]+)\s*\[")
