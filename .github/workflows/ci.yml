@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: family gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Selftest the secrets gate
+        run: python tools/secrets_gate.py --selftest
+      - name: Refuse secrets and personal details
+        run: python tools/secrets_gate.py --check
+      - name: The family prose gate
+        # The gate of record is fetched at the pinned revision and never committed, so every
+        # repository reads one rule set. A copy would drift.
+        run: |
+          mkdir -p tools/cua_devkit
+          curl -fsSL -o tools/cua_devkit/family_prose_gate.py https://raw.githubusercontent.com/alacripose/prose-fundamentals/ed4e218299e0d57798ec6f57e648c7380c59aebd/tools/family_prose_gate.py
+          echo "3dbec6d4773de3158b3741af1411f96ab86da48464ca8a781a8b383b71c33c0e  tools/cua_devkit/family_prose_gate.py" | sha256sum -c -
+      - name: Selftest the prose gate
+        run: python tools/cua_devkit/family_prose_gate.py --selftest
+      - name: Refuse prose that breaks a family budget
+        run: python tools/cua_devkit/family_prose_gate.py --root . --floor 20

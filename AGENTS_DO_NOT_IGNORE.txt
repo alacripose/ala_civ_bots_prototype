@@ -38,7 +38,7 @@ The server-side adapter observes and controls the appropriate agent session thro
 
 For genuine chat, the agent's decision travels to its headless client, which sends an ordinary player chat message. The server receives it through the normal player chat pathway. That is different from broadcasting a server message.
 The instruction I'd give it now
-Immediate Engineering Order — Implement NetworkPlayerBodyAdapter
+Immediate Engineering Order, Implement NetworkPlayerBodyAdapter
 This is an execution instruction, not a request for another implementation proposal.
 
 The task is to migrate the existing persistent agent from its in-process FakePlayerBody to a real connected headless Fabric client body.
@@ -166,7 +166,7 @@ The persistent individual should be independent of its physical representation. 
 
 That is the architectural transition your project actually needs.
 
-# Immediate Engineering Order — Implement NetworkPlayerBodyAdapter
+# Immediate Engineering Order, Implement NetworkPlayerBodyAdapter
 
 **This is an execution instruction, not a request for another implementation proposal.**
 
@@ -324,7 +324,7 @@ A real client-generated movement action is a good first implementation increment
 
 The connected player must bind to the existing persistent AgentId. It must not acquire a new identity derived from its Minecraft connection UUID.
 What I would tell the agent now
-EXECUTION OVERRIDE — Do Not Negotiate Down the Deliverable
+EXECUTION OVERRIDE, Do Not Negotiate Down the Deliverable
 The previous directives remain binding.
 
 You are again attempting to terminate implementation early because of anticipated context/session limits. This is explicitly prohibited.
@@ -404,9 +404,9 @@ That's sensible engineering.
 
 What isn't sensible is completing step 1, declaring the remaining work too large, and returning to you with another explanation of why the system still doesn't work.
 
-A completed increment should cause the next increment to begin—not cause the development task to end.
+A completed increment should cause the next increment to begin, not cause the development task to end.
 
-# EXECUTION OVERRIDE — Do Not Negotiate Down the Deliverable
+# EXECUTION OVERRIDE, Do Not Negotiate Down the Deliverable
 
 The previous directives remain binding.
 

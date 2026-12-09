@@ -42,7 +42,7 @@ This project carries formats at their own revisions, and the audit tools invento
 trusting a summary: `scan_drives_reaudit.py` in `secure_shell_v2` reads dotted schema identifiers and
 package magics across every project, and its register is checked rather than described.
 
-Read here on 2026-11-04 under `C:\Users\ala\Documents\ala_civ_bots_prototype` (head `a31cce2`):
+Read here on 2026-11-04 under `<home>\Documents\ala_civ_bots_prototype` (head `a31cce2`):
 
 - identifiers: `surface.mount/2`x22, `secure-shell.served/1`x22, `secure-shell.ledger/1`x17, `dl-enclave.surface/1`x13, `civilian.axis-cells/1`x11, `secure-shell.ingest/1`x10, `docs.gradle.org/8`x8, `civilian.decision/1`x8, `civilian.ticket/1`x6, `secure-shell.admission/1`x3, `dl-enclave.sig/1`x3, `secure-shell.port-baseline/1`x2
 - magics: none read

@@ -138,7 +138,7 @@ These precursors are the evidence that the residents can act at all. They do not
 ## Openlock AXIS and parity
 
 The report reads Openlock from `OPENLOCK_ROOT`, `--openlock`, or the local checkout at
-`C:\Users\ala\Documents\openlock`. It runs the read-only command:
+`<home>\Documents\openlock`. It runs the read-only command:
 
 ```text
 python tools/axis_witness.py verify --json

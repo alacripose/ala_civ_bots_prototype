@@ -4580,9 +4580,9 @@
       "words": 257
     }
   },
-  "root": "C:\\Users\\ala\\Documents\\shploingus-game",
+  "root": "<home>\\Documents\\shploingus-game",
   "roots": [
-    "C:\\Users\\ala\\Documents\\shploingus-game"
+    "<home>\\Documents\\shploingus-game"
   ],
   "skipped": [],
   "total_tokens": 6761998,
