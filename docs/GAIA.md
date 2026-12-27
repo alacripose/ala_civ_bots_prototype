@@ -68,6 +68,30 @@ Granularity is per species and per claim so cost stays proportional to species c
 so a claim like *this oak is protected* has somewhere to live. Per-individual disposition
 stays available to a mod through a claim.
 
+### Species disposition: hammerhead worm (*Bipalium*)
+
+Hammerhead worms are land planarians of the genus *Bipalium*. A shovel-shaped head plate
+and one to several stripes mark a flattened body. The species are native to Southeast
+Asia and now spread widely in the US with soil and plants.
+
+They hunt earthworms, slugs, snails and insect larvae. Chemoreceptors on the head sense
+prey. The worm caps its prey with the head and body.
+
+It digests the prey outside the body with an everted pharynx. *Bipalium adventitium*
+and *Bipalium kewense* carry tetrodotoxin in their mucus. They are hermaphrodites.
+
+Many reproduce by splitting, and each half regrows in about a week. They need moisture
+and live under rocks, logs, leaf litter and mulch.
+
+| Axis | Reading |
+|---|---|
+| **Hostility** | High against its prey guild, which is earthworms, slugs, snails and insect larvae. |
+| **Redemption** | Low. The worm has no declared path back and spreads as an invasive outside its native range. |
+| **Appreciation** | Low. It consumes soil engineers and carries tetrodotoxin in its mucus. |
+
+A species claim for the hammerhead worm records its prey guild, moisture need and spread
+path. Its disposition stays hidden and follows the per-species bound above.
+
 ## 5. The discovery model
 
 `0147` — **disposition is fully hidden. Behaviour is the only tell.**
